@@ -190,7 +190,11 @@ def handcalc(
                 values = None
                 scope = innerscope.call(run, *args, **kwargs)
             hc_ast = HcSequence.from_source(
-                source, hc_globals=scope, hc_locals={}, line_values=values
+                source,
+                hc_globals=scope,
+                hc_locals={},
+                line_values=values,
+                docstring=docstring,
             )
             drop_after_return(hc_ast.sequence)
             base_context = renderer.create_context(

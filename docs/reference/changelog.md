@@ -13,6 +13,8 @@
 - A function's name is shown upright and whole in every renderer: `glulam_mr(b, d)`,
   not "glulam" with a subscript "mr". The HTML and Excel renderers used to split it
   like a variable's name.
+- A `@handcalc` function's docstring is set as prose in every renderer. With the
+  Markdown and LaTeX renderers it used to land inside the maths block.
 - The HTML renderer marks a block header (`Since ...`, `Iterating over ...`,
   `Calculating ...`) with a small square in place of ▸, which looked like a control
   that folds the block.
