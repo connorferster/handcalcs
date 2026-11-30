@@ -930,7 +930,9 @@ class AST_Parser:
                 )
             else:
                 function_call.namespace = module_name
-            function_call.function_name = Name(identifier=func_name, value=func_name)
+            function_call.function_name = Name(
+                identifier=func_name, value=func_name, function=True
+            )
             function_call.args.extend(args_list)
             self._calls[
                 (node.lineno, node.end_lineno, node.col_offset, node.end_col_offset)

@@ -23,6 +23,9 @@ class Name(HcNode):
     # The identifier as written in the source. A renderer may rewrite
     # ``identifier`` for display (``DCR`` -> ``\\mathrm{DCR}``); this one is kept.
     source_identifier: str = field(default="", compare=False, repr=False)
+    # The name of a function in a call (``glulam_mr(...)``): renderers set it
+    # upright and whole, never split into a symbol with subscripts.
+    function: bool = field(default=False, compare=False, repr=False)
 
     def __post_init__(self):
         if not self.source_identifier:

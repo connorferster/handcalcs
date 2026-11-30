@@ -130,6 +130,9 @@ def _is_constant_exponent(node: Any) -> bool:
 
 def name_symbol(renderer, node: Name, base_context: BaseRenderContext) -> Name:
     """'name:sym': display form of the identifier, on a copy of the node."""
+    if node.function:
+        # A function's name is shown whole: ``glulam_mr``.
+        return node
     return replace(
         node,
         identifier=symbolic_identifier(

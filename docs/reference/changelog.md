@@ -10,6 +10,12 @@
   [The functions a calculation calls](../getting-started/functions.md).
 - Comments inside a function or class definition are no longer shown at the top level
   of the calculation.
+- A function's name is shown upright and whole in every renderer: `glulam_mr(b, d)`,
+  not "glulam" with a subscript "mr". The HTML and Excel renderers used to split it
+  like a variable's name.
+- The HTML renderer marks a block header (`Since ...`, `Iterating over ...`,
+  `Calculating ...`) with a small square in place of ▸, which looked like a control
+  that folds the block.
 
 ## 2.0.1 (2026-11-27)
 
