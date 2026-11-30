@@ -760,6 +760,8 @@ class FormulaBuilder:
     def function_call(
         self, node: FunctionCall, hint: Optional[Factor] = None
     ) -> Formula:
+        if node.dive is not None:
+            return self.dived_call(node)
         receiver = unit_conversion_receiver(node, self.global_ns)
         if receiver is not None:
             return self.translate(receiver, hint)
@@ -792,6 +794,20 @@ class FormulaBuilder:
             result = spec.translate([formula.text for formula in formulas])
             return replace(result, factor=formulas[0].factor)
         return spec.translate([self.si(arg).text for arg in args])
+
+    def dived_call(self, node: FunctionCall) -> Formula:
+        """
+        A call shown by a ``# hc: --dive``: the cell of the name the function
+        returns, among the rows of its body.
+        """
+        name = getattr(node.dive, "excel_result", None)
+        if name is None:
+            raise incompatible(
+                f"the function '{node.dive.name}()' that '# hc: --dive' shows must "
+                "end with 'return <name>' for its result to have a cell in Excel",
+                node,
+            )
+        return Formula(name, ATOM, exact(self.factors.get(name, 1)))
 
     def unit_call(
         self, function: Any, args: list, display: str, node: FunctionCall

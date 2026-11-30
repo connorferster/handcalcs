@@ -10,8 +10,14 @@ import datetime
 import re
 from html import unescape
 
-from handcalcs.parsing.block_nodes import CalcsBlock, ForBlock, IfBlock
-from handcalcs.parsing.inline_nodes import FunctionCall, InlineComment, Keyword, Lambda
+from handcalcs.parsing.block_nodes import CalcsBlock, DiveBlock, ForBlock, IfBlock
+from handcalcs.parsing.inline_nodes import (
+    Binding,
+    FunctionCall,
+    InlineComment,
+    Keyword,
+    Lambda,
+)
 from handcalcs.parsing.line_nodes import Heading as HeadingLine, Import
 from handcalcs.parsing.nodes import (
     Attribute,
@@ -45,6 +51,9 @@ from handcalcs.renderers.base import (
     receiver_needs_parens,
     render_condition,
     render_params_block as base_render_params_block,
+    dive_call,
+    render_numeric,
+    _reify,
 )
 from handcalcs.renderers.identifiers import (
     GREEK_UNICODE,
@@ -630,6 +639,25 @@ def for_block_header(renderer: WR, node: ForBlock, base_context: BRC) -> str:
     target = renderer.render(node.assigns[0], base_context)
     iterable = renderer.render(node.iterator[0], base_context)
     return f"Iterating over each {inline_math(target)} in {inline_math(iterable)}:"
+
+
+@WR.register("header:dive_block")
+def dive_block_header(renderer: WR, node: DiveBlock, base_context: BRC) -> str:
+    call = render_symbolic(renderer, dive_call(node), base_context)
+    return f"Calculating {inline_math(call)}:"
+
+
+@WR.register("binding")
+def render_binding(renderer: WR, node: Binding, base_context: BRC) -> str:
+    """``argument → parameter`` or ``parameter=default``, as OMML (see the base)."""
+    if node.parameter is None:
+        return render_symbolic(renderer, node.argument, base_context)
+    parameter = render_symbolic(renderer, node.parameter, base_context)
+    if node.is_default:
+        default = render_numeric(renderer, _reify(node.default), base_context)
+        return f"{parameter}{omml.run('=')}{default}"
+    argument = render_symbolic(renderer, node.argument, base_context)
+    return f"{argument}{omml.run(renderer.DIVE_ARROW)}{parameter}"
 
 
 @WR.register("params_block")

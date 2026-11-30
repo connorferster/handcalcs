@@ -223,11 +223,14 @@ class HcExampleDirective(SphinxDirective):
             exec(compile(setup, "<hc-example-setup>", "exec"), globals_)
             # Run the example as HandCalcs does, recording each line's values.
             # '# hc: -y' lines are rewritten as they run (SymPy substitution).
+            # Its file name is registered with linecache, so that the functions
+            # it defines have source ('# hc: --dive' shows their bodies).
             rendered_source = source
+            filename = line_values.source_filename(source)
             if has_sympy_commands(source):
-                _, values, rendered_source = run_staged(source, globals_, "<hc-example>")
+                _, values, rendered_source = run_staged(source, globals_, filename)
             else:
-                values = line_values.run(source, globals_, "<hc-example>")
+                values = line_values.run(source, globals_, filename)
             rendered = HandCalcs(renderer=renderer).render_run(
                 rendered_source, globals_, values
             )

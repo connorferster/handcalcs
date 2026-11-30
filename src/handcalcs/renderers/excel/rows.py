@@ -31,6 +31,9 @@ class CalcRow:
     check: bool = False
     # A ``# hc: --boxed`` row: its value cell has a border.
     boxed: bool = False
+    # The row's outline level: 1 inside a ``# hc: --dive``, 2 inside a dive in a
+    # dive, ... (Excel's row grouping, which folds a dive away).
+    outline: int = 0
 
 
 @dataclass
@@ -53,12 +56,14 @@ class ParamRow:
     hidden: bool = False
     check: bool = False
     boxed: bool = False
+    outline: int = 0
 
 
 @dataclass
 class HeadingRow:
     text: str
     level: int = 1
+    outline: int = 0
 
 
 @dataclass
@@ -66,11 +71,22 @@ class CommentRow:
     """One paragraph: the lines of a CommentsBlock (or a docstring)."""
 
     text: str
+    outline: int = 0
+
+
+@dataclass
+class DiveRow:
+    """The header of a ``# hc: --dive``: the call, its arguments as parameters."""
+
+    text: str
+    outline: int = 0
 
 
 @dataclass
 class BlankRow:
     """A ``# hc: -b`` line break."""
+
+    outline: int = 0
 
 
 @dataclass
@@ -78,4 +94,4 @@ class PageBreakRow:
     """A ``# hc: --pagebreak``: a printed page starts at the next row."""
 
 
-Row = CalcRow | ParamRow | HeadingRow | CommentRow | BlankRow | PageBreakRow
+Row = CalcRow | ParamRow | HeadingRow | CommentRow | DiveRow | BlankRow | PageBreakRow

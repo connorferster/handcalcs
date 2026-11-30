@@ -27,6 +27,7 @@ from .rows import (
     BlankRow,
     CalcRow,
     CommentRow,
+    DiveRow,
     HeadingRow,
     PageBreakRow,
     ParamRow,
@@ -169,6 +170,21 @@ class SheetWriter:
         self.value_props = _user_format(value_format)
         self.formula_props = _user_format(formula_format)
         self.widths = {col: 0 for col in WIDTH_LIMITS}
+        # Each row's height and options (hidden, outline level), set together
+        # at the end: XlsxWriter's set_row replaces what an earlier call set.
+        self.row_heights: dict[int, Optional[float]] = {}
+        self.row_options: dict[int, dict] = {}
+
+    def set_row(self, row: int, height: Optional[float] = None, **options) -> None:
+        if height is not None:
+            self.row_heights[row] = height
+        if options:
+            self.row_options.setdefault(row, {}).update(options)
+
+    def flush_rows(self) -> None:
+        for row in sorted(set(self.row_heights) | set(self.row_options)):
+            options = self.row_options.get(row) or None
+            self.sheet.set_row(row, self.row_heights.get(row), None, options)
 
     # --- formats ---
 
@@ -355,10 +371,14 @@ class SheetWriter:
         size = heading_size(record.level)
         props = dict(bold=True, font_size=size, valign="vcenter")
         self.write_prose(row, SYMBOL, record.text, props, last_col=MERGE_LAST)
-        self.sheet.set_row(row, round(size * LINE_HEIGHT + 4, 1))
+        self.set_row(row, round(size * LINE_HEIGHT + 4, 1))
 
     def write_comment(self, row: int, record: CommentRow) -> None:
         props = dict(align="left", valign="top", text_wrap=True)
+        self.write_prose(row, SYMBOL, record.text, props, last_col=MERGE_LAST)
+
+    def write_dive(self, row: int, record: DiveRow) -> None:
+        props = dict(align="left", valign="top", text_wrap=True, bold=True)
         self.write_prose(row, SYMBOL, record.text, props, last_col=MERGE_LAST)
 
     def write_rows(self, rows: list[Row]) -> None:
@@ -379,6 +399,9 @@ class SheetWriter:
             elif isinstance(record, CommentRow):
                 self.write_comment(r, record)
                 paragraphs.append((r, prose_text(record.text)))
+            elif isinstance(record, DiveRow):
+                self.write_dive(r, record)
+                paragraphs.append((r, record.text))
             elif isinstance(record, BlankRow):
                 pass
             elif isinstance(record, PageBreakRow):
@@ -388,6 +411,8 @@ class SheetWriter:
                 raise TypeError(f"Unknown row record: {record!r}")
             if getattr(record, "hidden", False):
                 hidden.append(r)
+            if getattr(record, "outline", 0):
+                self.set_row(r, level=min(record.outline, 7))
             if getattr(record, "check", False):
                 self.write_check(r)
             r += 1
@@ -400,7 +425,8 @@ class SheetWriter:
         for row, text in wrapped:
             self.set_height(row, text, widths[MIDDLE])
         for row in hidden:
-            self.sheet.set_row(row, None, None, {"hidden": True})
+            self.set_row(row, hidden=True)
+        self.flush_rows()
         if page_breaks:
             self.sheet.set_h_pagebreaks(page_breaks)
 
@@ -410,7 +436,7 @@ class SheetWriter:
             for part in text.split("\n")
         )
         if lines > 1:
-            self.sheet.set_row(row, round(lines * BODY_SIZE * LINE_HEIGHT, 1))
+            self.set_row(row, round(lines * BODY_SIZE * LINE_HEIGHT, 1))
 
     def set_widths(self) -> dict[int, float]:
         widths = {}

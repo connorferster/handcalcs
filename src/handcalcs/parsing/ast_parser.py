@@ -1,9 +1,11 @@
 import fst as ast
+import inspect
 import ast as py_ast
 import bisect
 import builtins
 import io
 import math
+import warnings
 from dataclasses import dataclass, field, replace
 import tokenize
 from typing import Union, Optional
@@ -20,10 +22,19 @@ from .nodes import (
     Subscript,
     Slice,
 )
-from .line_values import LineValues
-from .block_nodes import ForBlock, IfBlock, ElifBlock, HcBlockNode, ParamsBlock
+from .line_values import CallRecord, LineValues
+from .dive import dive_setting
+from .block_nodes import (
+    DiveBlock,
+    ForBlock,
+    IfBlock,
+    ElifBlock,
+    HcBlockNode,
+    ParamsBlock,
+)
 from .line_nodes import CalcLine, ExprLine, CommentLine, CommentCommand, Heading, Import
 from .inline_nodes import (
+    Binding,
     FunctionCall,
     ComprehensionChain,
     Comprehension,
@@ -156,6 +167,32 @@ def is_infinity_call(node: ast.Call) -> bool:
         return False
 
 
+def docstring_as_comment(body: deque) -> deque:
+    """
+    ``body`` (a parsed function body) with its docstring, the first statement if
+    it is a string, as a comment line: a note opening the calculation.
+    """
+    for index, node in enumerate(body):
+        if isinstance(node, CommentLine):
+            continue
+        tree = getattr(node, "expression_tree", None)
+        if (
+            isinstance(node, ExprLine)
+            and not node.return_expr
+            and tree is not None
+            and len(tree) == 1
+            and isinstance(tree[0], Constant)
+            and isinstance(tree[0].value, str)
+        ):
+            body[index] = CommentLine(content=inspect.cleandoc(tree[0].value))
+            following = body[index + 1] if index + 1 < len(body) else None
+            if isinstance(following, CommentLine):
+                # Its own paragraph, not run into a comment after it.
+                body.insert(index + 1, CommentCommand(commands={"line_break": True}))
+        break
+    return body
+
+
 def evaluate_condition(condition: str, namespace) -> object:
     """
     The value of the condition of a ``# hc: -i``/``-s`` command in 'namespace'.
@@ -183,9 +220,15 @@ class AST_Parser:
     # The values each statement ran with (see ``line_values``). Without them,
     # every name takes its value from 'globals', the namespace after the run.
     line_values: Optional[LineValues] = None
+    # Show the value of a ``return`` expression when it can be evaluated without
+    # side effects (in the body of a ``# hc: --dive``).
+    evaluate_returns: bool = False
 
     def __post_init__(self):
         self.final_globals = self.globals
+        # The calls parsed so far, by position: (line, end line, column, end
+        # column) -> (the ``ast.Call``, its ``FunctionCall``), for ``--dive``.
+        self._calls: dict[tuple, tuple] = {}
 
     def _values(self, snapshot: Optional[dict]):
         """The namespace for a statement: its snapshot over the final namespace."""
@@ -495,8 +538,16 @@ class AST_Parser:
                 out.append(ParamsBlock(lines=run, row_sizes=row_sizes))
             else:
                 parsed = self.ast_parse(stmt)
+                # ``# hc: --dive``: the bodies of the functions the line called
+                # come before it.
+                out.extend(self._dives(stmt, parsed))
                 out.append(parsed)
                 i += 1
+                if isinstance(
+                    stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
+                    # A definition isn't shown, so neither are the comments in it.
+                    self._drop_comments(stmt.end_lineno)
                 # An inline ``# hc: --pagebreak`` breaks the page after its line.
                 comment = getattr(parsed, "comment", None)
                 if isinstance(comment, InlineCommand) and comment.commands.get(
@@ -506,6 +557,230 @@ class AST_Parser:
         if body and body[0].col_offset > 0:
             out.extend(self._flush_trailing_comments(body))
         return out
+
+    def _dives(self, stmt: ast.stmt, parsed) -> list:
+        """
+        A ``DiveBlock`` for each call ``stmt`` dived into (``# hc: --dive``), in
+        the order the calls started. A call named in ``--dive name`` that has
+        nothing to show is reported.
+        """
+        comment = getattr(parsed, "comment", None)
+        if self.line_values is None:
+            if dive_setting(getattr(comment, "commands", None)):
+                warnings.warn(
+                    "'# hc: --dive' needs the values of each line, which the "
+                    "'line_values' option turns off: the line is shown without "
+                    "the functions it calls.",
+                    stacklevel=2,
+                )
+            return []
+        records = self.line_values.calls(stmt.lineno)
+        request = self.line_values.dive_requests.get(stmt.lineno)
+        if isinstance(request, frozenset):
+            for name in sorted(request - {record.name for record in records}):
+                warnings.warn(
+                    f"'# hc: --dive {name}' (line {stmt.lineno}): no call of a "
+                    f"Python function named '{name}' ran on this line, so there "
+                    "is nothing to show. Builtins, lambdas, generators and "
+                    "functions whose source can't be read are never dived into.",
+                    stacklevel=2,
+                )
+        blocks = []
+        used: set = set()
+        for record in records:
+            key = self._call_of(record, stmt, used)
+            if key is None:
+                continue
+            used.add(key)
+            ast_call, line_call = self._calls[key]
+            # The header renders the call's nodes, so it gets nodes of its own:
+            # renderers rewrite identifiers in place as they render them.
+            call = self._fresh(ast_call)
+            body = AST_Parser(
+                ChainMap(record.locals, record.globals),
+                line_values=record.values,
+                evaluate_returns=True,
+            )(record.source)
+            block = DiveBlock(
+                call=call,
+                bindings=self._bindings(ast_call, call, record),
+                lines=docstring_as_comment(body),
+                name=record.name,
+                comment=comment,
+                returns=record.values.returns,
+            )
+            line_call.dive = block
+            blocks.append(block)
+        return blocks
+
+    def _fresh(self, node: ast.AST):
+        """``node`` parsed again, into new nodes, leaving the parser's state as it was."""
+        calls = dict(self._calls)
+        lines = (self.current_line_number, self.prev_line_number)
+        try:
+            return self.ast_parse(node)
+        finally:
+            self._calls = calls
+            self.current_line_number, self.prev_line_number = lines
+
+    def _drop_comments(self, last: int) -> None:
+        """Drop the standalone comments still pending up to line ``last``."""
+        pending = getattr(self, "_pending_comment_rows", deque())
+        while pending and pending[0] <= last:
+            pending.popleft()
+
+    def _call_of(self, record: CallRecord, stmt: ast.stmt, used: set):
+        """
+        The key in ``_calls`` of the call ``record`` was made by: the call at the
+        position Python gave, or else the first call on ``stmt`` not matched yet
+        that names the function.
+        """
+        if record.position in self._calls and record.position not in used:
+            return record.position
+        for key, (ast_call, call) in self._calls.items():
+            if key in used or not stmt.lineno <= key[0] <= stmt.end_lineno:
+                continue
+            name = ast_call.func
+            written = getattr(name, "id", None) or getattr(name, "attr", None)
+            if written == record.name:
+                return key
+        return None
+
+    def _bindings(
+        self, ast_call: ast.Call, call: FunctionCall, record: CallRecord
+    ) -> deque:
+        """
+        The arguments of ``call`` matched to the parameters of the function
+        ``record`` ran, in the function's parameter order: each argument as
+        written (``2 * b_f → b``), and each parameter left at its default with
+        its value (``phi=0.9``). A method's ``self`` is left out. Arguments after
+        a ``*xs`` and ``**options`` can't be matched and are shown as written.
+        """
+        code = record.code
+        positional_count = code.co_argcount
+        keyword_count = code.co_kwonlyargcount
+        names = code.co_varnames
+        positional = list(names[:positional_count])
+        keyword_only = list(names[positional_count : positional_count + keyword_count])
+        index = positional_count + keyword_count
+        var_positional = var_keyword = None
+        if code.co_flags & inspect.CO_VARARGS:
+            var_positional = names[index]
+            index += 1
+        if code.co_flags & inspect.CO_VARKEYWORDS:
+            var_keyword = names[index]
+        if positional and self._is_bound(call, positional[0], record):
+            positional = positional[1:]
+
+        written_positional = [arg for arg in call.args if not isinstance(arg, Keyword)]
+        written_keywords = [arg for arg in call.args if isinstance(arg, Keyword)]
+        # The source text of each argument node, for the renderers that write
+        # the call out as text.
+        sources = {
+            id(arg): py_ast.unparse(source)
+            for arg, source in zip(written_positional, ast_call.args)
+        }
+        sources.update(
+            (id(keyword.value), py_ast.unparse(source.value))
+            for keyword, source in zip(written_keywords, ast_call.keywords)
+        )
+        matched: dict = {}
+        extra_positional = []
+        unmatched = []
+        starred = False
+        for index, (source_arg, arg) in enumerate(
+            zip(ast_call.args, written_positional)
+        ):
+            if isinstance(source_arg, ast.Starred):
+                starred = True
+            if starred:
+                unmatched.append(arg)
+            elif index < len(positional):
+                matched[positional[index]] = arg
+            else:
+                extra_positional.append(arg)
+        extra_keywords = []
+        for keyword in written_keywords:
+            if keyword.arg is None:
+                unmatched.append(keyword)
+            elif keyword.arg in positional or keyword.arg in keyword_only:
+                matched[keyword.arg] = keyword.value
+            else:
+                extra_keywords.append(keyword)
+
+        arguments = record.arguments
+
+        def bind(argument, name: str) -> Binding:
+            return Binding(
+                argument,
+                Name(identifier=name),
+                source=sources.get(id(argument), ""),
+                value=arguments.get(name),
+            )
+
+        def parameter(name: str) -> Name:
+            return Name(identifier=name)
+
+        bindings = deque()
+        for name in positional:
+            if name in matched:
+                bindings.append(bind(matched[name], name))
+            elif not starred and name in record.arguments:
+                bindings.append(self._default(name, record))
+        if var_positional is not None and extra_positional:
+            bindings.append(
+                Binding(
+                    Tuple(elems=deque(extra_positional)),
+                    parameter(var_positional),
+                    source=", ".join(sources.get(id(a), "") for a in extra_positional),
+                    value=arguments.get(var_positional),
+                )
+            )
+        bindings.extend(
+            Binding(arg) for arg in unmatched if not isinstance(arg, Keyword)
+        )
+        for name in keyword_only:
+            if name in matched:
+                bindings.append(bind(matched[name], name))
+            elif name in record.arguments:
+                bindings.append(self._default(name, record))
+        for keyword in extra_keywords:
+            bindings.append(
+                Binding(
+                    keyword.value,
+                    parameter(keyword.arg),
+                    source=sources.get(id(keyword.value), ""),
+                    value=(arguments.get(var_keyword) or {}).get(keyword.arg),
+                )
+            )
+        bindings.extend(Binding(arg) for arg in unmatched if isinstance(arg, Keyword))
+        return bindings
+
+    @staticmethod
+    def _default(name: str, record: CallRecord) -> Binding:
+        """A parameter left at its default: ``name=value``."""
+        return Binding(
+            parameter=Name(identifier=name),
+            default=record.arguments[name],
+            is_default=True,
+            value=record.arguments[name],
+        )
+
+    def _is_bound(self, call: FunctionCall, first: str, record: CallRecord) -> bool:
+        """
+        True if ``call`` is a method call whose receiver is the function's first
+        parameter (``beam.moment(w)`` runs ``moment(self=beam, w)``).
+        """
+        namespace = call.namespace
+        if not namespace or first not in record.arguments:
+            return False
+        if isinstance(namespace, Name):
+            if not namespace.identifier:
+                return False
+            receiver = self._resolve_dotted(namespace.identifier)
+            if not isinstance(receiver, NoValue):
+                return receiver is record.arguments[first]
+        return first in ("self", "cls")
 
     def _flush_trailing_comments(self, body: list) -> deque:
         """
@@ -657,6 +932,9 @@ class AST_Parser:
                 function_call.namespace = module_name
             function_call.function_name = Name(identifier=func_name, value=func_name)
             function_call.args.extend(args_list)
+            self._calls[
+                (node.lineno, node.end_lineno, node.col_offset, node.end_col_offset)
+            ] = (node, function_call)
 
             val = function_call
 
@@ -816,6 +1094,8 @@ class AST_Parser:
             if not isinstance(parsed_value, deque):
                 parsed_value = deque([parsed_value])
             val = ExprLine(expression_tree=parsed_value, return_expr=True)
+            if self.evaluate_returns and node.value is not None:
+                val.value = self._evaluate_expr(node.value)
 
         elif isinstance(node, ast.Attribute) and (
             self._dotted_name(node.value) is not None

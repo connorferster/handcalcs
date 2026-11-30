@@ -99,6 +99,10 @@ class SymbolTable:
         self._current: dict[str, str] = {}
         self._counts: dict[str, int] = {}
         self._taken: set[str] = set()
+        # Put before every name assigned: the function's name inside a
+        # ``# hc: --dive`` (``flexural_capacity.M_r``), so a dive's rows never
+        # take the names of the lines around it.
+        self.prefix = ""
 
     def __contains__(self, identifier: str) -> bool:
         return identifier in self._current
@@ -123,9 +127,10 @@ class SymbolTable:
 
     def assign(self, identifier: str) -> str:
         """Register an assignment to ``identifier`` and return its Excel name."""
-        base = to_excel_name(identifier)
-        count = self._counts.get(identifier, 0) + 1
-        self._counts[identifier] = count
+        base = self.prefix + to_excel_name(identifier)
+        key = self.prefix + identifier
+        count = self._counts.get(key, 0) + 1
+        self._counts[key] = count
         candidate = base if count == 1 else f"{base}_{count}"
         name = self._claim(candidate)
         self._current[identifier] = name
@@ -141,6 +146,17 @@ class SymbolTable:
                 f"every variable in a formula must be defined in the same cell",
                 node,
             ) from None
+
+    def snapshot(self) -> dict[str, str]:
+        """The current names, to ``restore`` after a scope (a ``# hc: --dive``)."""
+        return dict(self._current)
+
+    def restore(self, current: dict[str, str]) -> None:
+        """
+        Go back to the names of a ``snapshot``. The names claimed since stay
+        taken, so a later assignment never reuses one.
+        """
+        self._current = dict(current)
 
     def get(self, identifier: str) -> Optional[str]:
         """The current Excel name of ``identifier``, or ``None``."""

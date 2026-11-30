@@ -58,6 +58,7 @@ from handcalcs.parsing.operator_nodes import (
     HcUnaryOp,
 )
 from handcalcs.parsing.inline_nodes import (
+    Binding,
     InlineComment,
     FunctionCall,
     Keyword,
@@ -79,6 +80,7 @@ from handcalcs.parsing.line_nodes import (
 from handcalcs.units import displays_bare, is_units_input
 from handcalcs.parsing.sympy_substitution import is_sympy
 from handcalcs.parsing.block_nodes import (
+    DiveBlock,
     IfBlock,
     ElseBlock,
     ElifBlock,
@@ -459,8 +461,11 @@ class BaseRenderer:
             "not_implemented",
         }
         | GROUP_BLOCKS
-        | {"if_block", "elif_block", "else_block", "for_block"}
+        | {"if_block", "elif_block", "else_block", "for_block", "dive_block"}
     )
+    # What a ``# hc: --dive`` header puts between an argument and the parameter
+    # it is passed as (``Z_x → Z``); see ``render_binding``.
+    DIVE_ARROW: ClassVar[str] = "→"
 
     def __init__(self) -> None:
         self._handlers: dict[str, Callable] = dict(self.node_handlers)
@@ -1251,6 +1256,16 @@ def render_symbolic(renderer: BR, node: Any, base_context: BaseRenderContext) ->
     """Render ``node`` in the symbolic mode, whatever the current mode is."""
     prev_mode = getattr(base_context.line_context, "current_mode", None)
     base_context.line_context.current_mode = "sym"
+    try:
+        return renderer.render(node, base_context)
+    finally:
+        base_context.line_context.current_mode = prev_mode
+
+
+def render_numeric(renderer: BR, node: Any, base_context: BaseRenderContext) -> Any:
+    """Render ``node`` (a node or a value) in the numeric mode, whatever the current mode is."""
+    prev_mode = getattr(base_context.line_context, "current_mode", None)
+    base_context.line_context.current_mode = "num"
     try:
         return renderer.render(node, base_context)
     finally:
@@ -2166,6 +2181,62 @@ def render_generic_block(
     renderer: BaseRenderer, node: CommentsBlock, base_context: BaseRenderContext
 ) -> str:
     return render_block_body(renderer, node, base_context)
+
+
+@BaseRenderer.register("dive_block")
+def render_dive_block(
+    renderer: BaseRenderer, node: DiveBlock, base_context: BaseRenderContext
+) -> list:
+    """
+    The body of a function a ``# hc: --dive`` line called, under a header naming
+    the call. The ``# hc:`` commands in the body apply inside it only: the
+    settings of the lines around it are restored after it.
+    """
+    global_settings = dict(vars(base_context.global_context))
+    base_context.line_context = RenderContext.sparse()
+    try:
+        return render_block_body(renderer, node, base_context)
+    finally:
+        vars(base_context.global_context).clear()
+        vars(base_context.global_context).update(global_settings)
+        base_context.line_context = RenderContext.sparse()
+
+
+def dive_call(node: DiveBlock) -> FunctionCall:
+    """The call of a dive with its bindings as arguments: ``f(a → x, b → y)``."""
+    return FunctionCall(
+        namespace=node.call.namespace,
+        function_name=node.call.function_name,
+        args=deque(node.bindings),
+    )
+
+
+@BaseRenderer.register("header:dive_block")
+def dive_block_header(
+    renderer: BaseRenderer, node: DiveBlock, base_context: BaseRenderContext
+) -> str:
+    _ = base_context.current.space
+    call = render_symbolic(renderer, dive_call(node), base_context)
+    return f"Calculating{_}{call}:"
+
+
+@BaseRenderer.register("binding")
+def render_binding(
+    renderer: BaseRenderer, node: Binding, base_context: BaseRenderContext
+) -> str:
+    """
+    An argument of a dived call and its parameter: ``argument → parameter``, both
+    symbolic, or ``parameter=value`` for a parameter left at its default.
+    """
+    if node.parameter is None:
+        return render_symbolic(renderer, node.argument, base_context)
+    parameter = render_symbolic(renderer, node.parameter, base_context)
+    if node.is_default:
+        default = render_numeric(renderer, _reify(node.default), base_context)
+        return f"{parameter}={default}"
+    _ = base_context.current.space
+    argument = render_symbolic(renderer, node.argument, base_context)
+    return f"{argument}{_}{renderer.DIVE_ARROW}{_}{parameter}"
 
 
 @BaseRenderer.register("header:comments_block")

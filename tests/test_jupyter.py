@@ -476,3 +476,20 @@ def test_source_magic_skips_line_magics(shell):
         ip.run_cell("%%source\na = 2\n%who\nc = a + 1\n")
     assert "c &= a + 1" in captured.stdout
     assert "who" not in captured.stdout
+
+
+def test_dive_into_a_function_from_an_earlier_cell(shell):
+    ip, _ = shell
+    ip.run_cell("def area(b, h):\n    A = b * h\n    return A\n")
+    markdown = render_cell(ip, "x = 3\ny = area(x, 4)  # hc: --dive\n")["text/markdown"]
+    assert "Calculating $\\operatorname{area}\\left(x \\rightarrow b, 4 \\rightarrow h\\right)$:" in markdown
+    assert "A &= b \\cdot h" in markdown
+
+
+def test_dive_into_a_function_defined_in_the_cell(shell):
+    ip, _ = shell
+    markdown = render_cell(
+        ip, "def double(z):\n    w = 2 * z\n    return w\nv = double(5)  # hc: --dive\n"
+    )["text/markdown"]
+    assert "Calculating $\\operatorname{double}" in markdown
+    assert "w &= 2 \\cdot z" in markdown

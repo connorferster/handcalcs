@@ -27,6 +27,8 @@ class FunctionCall(HcInlineNode):
     args: deque[Any] = field(default_factory=deque)
     pre: str = ""
     post: str = ""
+    # The ``DiveBlock`` that shows this call's body (``# hc: --dive``), if any.
+    dive: Any = field(default=None, compare=False, repr=False)
     type: str = "function_call"
 
 
@@ -41,6 +43,28 @@ class Keyword(HcInlineNode):
     arg: str | None
     value: Any
     type: str = "keyword"
+
+
+@dataclass
+class Binding(HcInlineNode):
+    """
+    An argument of a call that ``# hc: --dive`` opens, and the parameter of the
+    function it is passed as: ``argument → parameter`` in the dive's header.
+
+    ``argument`` is the argument as written (a node), and ``parameter`` a Name,
+    or None for an argument that can't be matched to one parameter (``*xs``,
+    ``**options``). A parameter left at its default has no argument: its
+    ``default`` is the value, shown as ``parameter=default``.
+    """
+
+    argument: Any = None
+    parameter: Optional[Name] = None
+    default: Any = None
+    is_default: bool = False
+    # The argument's source text, and the value the parameter started with.
+    source: str = ""
+    value: Any = field(default=None, compare=False, repr=False)
+    type: str = "binding"
 
 
 @dataclass
