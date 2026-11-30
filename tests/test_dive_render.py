@@ -204,9 +204,55 @@ def test_latex_family_header(renderer):
     )
 
 
-def test_excel_refuses_a_dive():
-    with pytest.raises(ExcelRendererIncompatibleError, match="--dive"):
+def excel_rows(source: str) -> list:
+    """(outline level, symbol, value cell) for each row of the rendered sheet."""
+    import io
+
+    openpyxl = pytest.importorskip("openpyxl")
+    workbook = HandCalcs(ExcelRenderer())(source)
+    sheet = openpyxl.load_workbook(io.BytesIO(workbook.to_bytes())).active
+    return [
+        (sheet.row_dimensions[row[0].row].outlineLevel, row[0].value, row[4].value)
+        for row in sheet.iter_rows(min_row=1, max_row=sheet.max_row)
+    ]
+
+
+def test_excel_dive():
+    rows = excel_rows(
+        "from tests.dive_functions import flexural_capacity  # hc: -i\n"
+        "Z_x = 1210e3\n"
+        "F_y = 0.35\n"
+        "M_r = flexural_capacity(Z_x, F_y)  # hc: --dive\n"
+    )
+    header = "Calculating flexural_capacity(Z_x → Z, F_y → F_y, phi=0.9):"
+    assert rows[2] == (1, header, None)
+    # Each parameter is a row: a formula reading its argument, or the default.
+    assert rows[3] == (1, "Z", "=Z_x")
+    assert rows[4] == (1, "Fy", "=F_y")
+    assert rows[5] == (1, "φ", 0.9)
+    # The body's rows have names of their own, prefixed by the function's.
+    values = [value for _, _, value in rows]
+    assert "=flexural_capacity.plastic_moment.Z*flexural_capacity.plastic_moment.F_y" in values
+    assert "=flexural_capacity.phi*flexural_capacity.M_p" in values
+    # A dive in the dive is grouped one level deeper.
+    assert (2, "Mp", "=flexural_capacity.plastic_moment.Z*flexural_capacity.plastic_moment.F_y") in rows
+    # The calling line reads the cell of the name the function returns.
+    assert rows[-1] == (0, "Mr", "=flexural_capacity.M_r")
+
+
+def test_excel_dive_twice():
+    rows = excel_rows(
+        "from tests.dive_functions import area  # hc: -i\n"
+        "a = area(1, 2)  # hc: --dive\n"
+        "b = area(3, 4)  # hc: --dive\n"
+    )
+    values = [value for _, _, value in rows]
+    assert "=area.A" in values and "=area.A_2" in values
+
+
+def test_excel_refuses_a_returned_expression():
+    with pytest.raises(ExcelRendererIncompatibleError, match="return <name>"):
         HandCalcs(ExcelRenderer())(
-            "from tests.dive_functions import area  # hc: -i\n"
-            "y = area(1, 2)  # hc: --dive\n"
+            "from tests.dive_functions import product  # hc: -i\n"
+            "p = product(3, 4)  # hc: --dive\n"
         )

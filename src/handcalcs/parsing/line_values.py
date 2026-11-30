@@ -80,6 +80,9 @@ class LineValues:
         # Subtracted from a column of the running code to give the column in
         # 'source' (a dived function's body is dedented).
         self.column_offset = 0
+        # For a dived function's body: the name its final ``return`` gives back
+        # (left out of 'source'), or None.
+        self.returns: Optional[str] = None
         # The line of the running code -> the first line (in 'source') of the
         # innermost statement on it.
         self.statement_of_line: dict[int, int] = {}
@@ -368,6 +371,7 @@ class _Session:
             values = None
         else:
             values.column_offset = body_column_offset(code, values)
+            values.returns = dive.returned_name(code)
             new = set().union(*values.dives.values()) - self.candidates
             if new:
                 self.candidates |= new

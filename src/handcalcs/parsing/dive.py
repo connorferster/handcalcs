@@ -254,6 +254,28 @@ def returns_names_only(stmt: ast.stmt) -> bool:
     return all(isinstance(value, ast.Name) for value in values)
 
 
+def returned_name(code: CodeType) -> Optional[str]:
+    """
+    The name the function of ``code`` returns at its end (``return M_r``), or
+    None if it ends otherwise or its source can't be read.
+    """
+    try:
+        source = textwrap.dedent(inspect.getsource(code))
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError):
+        return None
+    for node in tree.body:
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == code.co_name
+        ):
+            last = node.body[-1]
+            if isinstance(last, ast.Return) and isinstance(last.value, ast.Name):
+                return last.value.id
+            return None
+    return None
+
+
 def parameters(code: CodeType) -> tuple[str, ...]:
     """The names of a function's parameters, in order (``*args``/``**kwargs`` last)."""
     count = code.co_argcount + code.co_kwonlyargcount

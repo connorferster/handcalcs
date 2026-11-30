@@ -592,7 +592,7 @@ class AST_Parser:
             if key is None:
                 continue
             used.add(key)
-            ast_call = self._calls[key][0]
+            ast_call, line_call = self._calls[key]
             # The header renders the call's nodes, so it gets nodes of its own:
             # renderers rewrite identifiers in place as they render them.
             call = self._fresh(ast_call)
@@ -601,15 +601,16 @@ class AST_Parser:
                 line_values=record.values,
                 evaluate_returns=True,
             )(record.source)
-            blocks.append(
-                DiveBlock(
-                    call=call,
-                    bindings=self._bindings(ast_call, call, record),
-                    lines=docstring_as_comment(body),
-                    name=record.name,
-                    comment=comment,
-                )
+            block = DiveBlock(
+                call=call,
+                bindings=self._bindings(ast_call, call, record),
+                lines=docstring_as_comment(body),
+                name=record.name,
+                comment=comment,
+                returns=record.values.returns,
             )
+            line_call.dive = block
+            blocks.append(block)
         return blocks
 
     def _fresh(self, node: ast.AST):
@@ -673,6 +674,16 @@ class AST_Parser:
 
         written_positional = [arg for arg in call.args if not isinstance(arg, Keyword)]
         written_keywords = [arg for arg in call.args if isinstance(arg, Keyword)]
+        # The source text of each argument node, for the renderers that write
+        # the call out as text.
+        sources = {
+            id(arg): py_ast.unparse(source)
+            for arg, source in zip(written_positional, ast_call.args)
+        }
+        sources.update(
+            (id(keyword.value), py_ast.unparse(source.value))
+            for keyword, source in zip(written_keywords, ast_call.keywords)
+        )
         matched: dict = {}
         extra_positional = []
         unmatched = []
@@ -697,29 +708,51 @@ class AST_Parser:
             else:
                 extra_keywords.append(keyword)
 
+        arguments = record.arguments
+
+        def bind(argument, name: str) -> Binding:
+            return Binding(
+                argument,
+                Name(identifier=name),
+                source=sources.get(id(argument), ""),
+                value=arguments.get(name),
+            )
+
         def parameter(name: str) -> Name:
             return Name(identifier=name)
 
         bindings = deque()
         for name in positional:
             if name in matched:
-                bindings.append(Binding(matched[name], parameter(name)))
+                bindings.append(bind(matched[name], name))
             elif not starred and name in record.arguments:
                 bindings.append(self._default(name, record))
         if var_positional is not None and extra_positional:
             bindings.append(
-                Binding(Tuple(elems=deque(extra_positional)), parameter(var_positional))
+                Binding(
+                    Tuple(elems=deque(extra_positional)),
+                    parameter(var_positional),
+                    source=", ".join(sources.get(id(a), "") for a in extra_positional),
+                    value=arguments.get(var_positional),
+                )
             )
         bindings.extend(
             Binding(arg) for arg in unmatched if not isinstance(arg, Keyword)
         )
         for name in keyword_only:
             if name in matched:
-                bindings.append(Binding(matched[name], parameter(name)))
+                bindings.append(bind(matched[name], name))
             elif name in record.arguments:
                 bindings.append(self._default(name, record))
         for keyword in extra_keywords:
-            bindings.append(Binding(keyword.value, parameter(keyword.arg)))
+            bindings.append(
+                Binding(
+                    keyword.value,
+                    parameter(keyword.arg),
+                    source=sources.get(id(keyword.value), ""),
+                    value=(arguments.get(var_keyword) or {}).get(keyword.arg),
+                )
+            )
         bindings.extend(Binding(arg) for arg in unmatched if isinstance(arg, Keyword))
         return bindings
 
@@ -730,6 +763,7 @@ class AST_Parser:
             parameter=Name(identifier=name),
             default=record.arguments[name],
             is_default=True,
+            value=record.arguments[name],
         )
 
     def _is_bound(self, call: FunctionCall, first: str, record: CallRecord) -> bool:

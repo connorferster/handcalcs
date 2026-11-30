@@ -27,6 +27,8 @@ class FunctionCall(HcInlineNode):
     args: deque[Any] = field(default_factory=deque)
     pre: str = ""
     post: str = ""
+    # The ``DiveBlock`` that shows this call's body (``# hc: --dive``), if any.
+    dive: Any = field(default=None, compare=False, repr=False)
     type: str = "function_call"
 
 
@@ -59,6 +61,9 @@ class Binding(HcInlineNode):
     parameter: Optional[Name] = None
     default: Any = None
     is_default: bool = False
+    # The argument's source text, and the value the parameter started with.
+    source: str = ""
+    value: Any = field(default=None, compare=False, repr=False)
     type: str = "binding"
 
 

@@ -74,6 +74,8 @@ class DiveBlock(HcBlockNode):
     lines: deque = field(default_factory=deque)
     name: str = ""
     comment: Optional[InlineComment | InlineCommand] = None
+    # The name the function returns at its end (``return M_r``), or None.
+    returns: Optional[str] = None
     type: str = "dive_block"
 
 

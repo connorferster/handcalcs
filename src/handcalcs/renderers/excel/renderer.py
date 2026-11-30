@@ -6,8 +6,10 @@ from collections import deque
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from handcalcs.parsing.block_nodes import DiveBlock
 from handcalcs.parsing.inline_nodes import FunctionCall
-from handcalcs.parsing.nodes import Constant, Name
+from handcalcs.parsing.line_nodes import CalcLine
+from handcalcs.parsing.nodes import Constant, Name, Tuple
 from handcalcs.parsing.null_values import NoValue
 from handcalcs.parsing.operator_nodes import HcUnaryOp
 from handcalcs.renderers.base import (
@@ -24,7 +26,7 @@ from .conditionals import render_conditional
 from .evaluate import EvaluationError, ValueEvaluator
 from .formulas import DEFAULT_CONSTANTS, DEFAULT_FUNCTIONS, FormulaBuilder
 from .units import UNITS_MODULES, is_units_setup, unit_value
-from .names import SymbolTable
+from .names import SymbolTable, to_excel_name
 from .number_formats import to_excel_number_format
 from .options import (
     DEFAULT_FORMULA_FORMAT,
@@ -37,6 +39,7 @@ from .rows import (
     BlankRow,
     CalcRow,
     CommentRow,
+    DiveRow,
     HeadingRow,
     PageBreakRow,
     ParamRow,
@@ -170,7 +173,14 @@ class ExcelRenderer(BaseRenderer):
 
     # The hidden nodes that keep their rows (see ``render_hidden``).
     HIDDEN_ROWS = frozenset(
-        {"calc_line", "params_block", "calcs_block", "if_block", "elif_block"}
+        {
+            "calc_line",
+            "params_block",
+            "calcs_block",
+            "if_block",
+            "elif_block",
+            "dive_block",
+        }
     )
 
     def render_hidden(self, node, base_context: BaseRenderContext) -> list[Row]:
@@ -261,7 +271,6 @@ INCOMPATIBLE_BLOCKS = {
     "for_block": "for loops have no Excel equivalent",
     "if_block": "if blocks are only supported as complete if/elif/else trees",
     "else_block": "else blocks are only supported as part of an if/elif/else tree",
-    "dive_block": "'# hc: --dive' is not supported by the Excel renderer yet",
 }
 
 
@@ -465,10 +474,81 @@ def render_comment_command(renderer: ER, node, base_context: BRC) -> list[Row]:
     return [BlankRow()] if rendered else []
 
 
+@ER.register("dive_block")
+def render_dive_block(renderer: ER, node: DiveBlock, base_context: BRC) -> list[Row]:
+    """
+    A ``# hc: --dive``: a header row, a row for each parameter (``Z = Z_x``, a
+    formula, or a default's value), then the rows of the body, all grouped one
+    outline level deeper so the dive folds away. The rows use names of their
+    own (a parameter ``F_y`` passed ``F_y`` is ``F_y_2``); the calling line's
+    formula reads the cell of the name the function returns.
+    """
+    state = excel_state(renderer, base_context)
+    names = state.symbols.snapshot()
+    prefix = state.symbols.prefix
+    state.symbols.prefix = f"{prefix}{to_excel_name(node.name)}."
+    global_settings = dict(vars(base_context.global_context))
+    base_context.line_context = RenderContext.sparse()
+    try:
+        rows: list[Row] = [DiveRow(dive_header_text(node))]
+        for binding in node.bindings:
+            if binding.parameter is None or isinstance(binding.argument, Tuple):
+                raise incompatible(
+                    f"'*' or '**' arguments to '{node.name}()' cannot be written in "
+                    "Excel",
+                    node.call,
+                )
+            parameter = Name(
+                identifier=binding.parameter.identifier, value=binding.value
+            )
+            argument = (
+                Constant(value=binding.default)
+                if binding.is_default
+                else binding.argument
+            )
+            line = CalcLine(
+                assigns=deque([parameter]), expression_tree=deque([argument])
+            )
+            rows.extend(renderer.render(line, base_context))
+        for line in node.lines:
+            rows.extend(renderer.render(line, base_context))
+        node.excel_result = (
+            state.symbols.get(node.returns) if node.returns is not None else None
+        )
+    finally:
+        state.symbols.restore(names)
+        state.symbols.prefix = prefix
+        vars(base_context.global_context).clear()
+        vars(base_context.global_context).update(global_settings)
+        base_context.line_context = RenderContext.sparse()
+    return [replace(row, outline=row.outline + 1) for row in rows]
+
+
+def dive_header_text(node: DiveBlock) -> str:
+    """``Calculating f(Z_x → Z, phi=0.9):``, as plain text."""
+    parts = []
+    for binding in node.bindings:
+        if binding.parameter is None:
+            parts.append(binding.source)
+        elif binding.is_default:
+            parts.append(f"{binding.parameter.identifier}={binding.default!r}")
+        else:
+            parts.append(f"{binding.source} → {binding.parameter.identifier}")
+    namespace = getattr(node.call.namespace, "identifier", "") or ""
+    name = f"{namespace}.{node.name}" if namespace else node.name
+    return f"Calculating {name}({', '.join(parts)}):"
+
+
 @ER.register("expr_line")
 def render_expr_line(renderer: ER, node, base_context: BRC) -> list[Row]:
     """A bare string (docstring) becomes a comment row; other expressions raise."""
     tree = list(node.expression_tree)
+    if node.return_expr:
+        raise incompatible(
+            "a 'return' of an expression has no worksheet equivalent: end the "
+            "function with 'return <name>'",
+            node,
+        )
     if (
         len(tree) == 1
         and isinstance(tree[0], Constant)
