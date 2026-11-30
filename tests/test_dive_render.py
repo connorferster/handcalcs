@@ -256,3 +256,29 @@ def test_excel_refuses_a_returned_expression():
             "from tests.dive_functions import product  # hc: -i\n"
             "p = product(3, 4)  # hc: --dive\n"
         )
+
+
+def test_function_names_are_whole_and_upright_in_html():
+    from handcalcs.renderers import HTMLRenderer
+
+    out = HandCalcs(HTMLRenderer())(IMPORTS + "S = flexural_capacity(1210e3, 0.35)  # hc: --dive\n")
+    assert "flexural_capacity(" in out
+    assert "flexural<sub>" not in out and "plastic<sub>" not in out
+    assert "<var>flexural" not in out
+
+
+def test_function_names_are_whole_in_the_excel_symbol_column():
+    rows = excel_rows(
+        "from tests.dive_functions import area  # hc: -i\n"
+        "a_cell = area(1, 2)  # hc: --dive\n"
+    )
+    import io
+
+    openpyxl = pytest.importorskip("openpyxl")
+    workbook = HandCalcs(ExcelRenderer())(
+        "from tests.dive_functions import area  # hc: -i\n"
+        "a_cell = area(1, 2)  # hc: --dive\n"
+    )
+    sheet = openpyxl.load_workbook(io.BytesIO(workbook.to_bytes())).active
+    assert sheet.cell(row=sheet.max_row, column=3).value == "area(1, 2)"
+    assert rows[-1][2] == "=area.A"

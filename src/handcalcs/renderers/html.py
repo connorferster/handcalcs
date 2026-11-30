@@ -1,6 +1,6 @@
 import colorsys
 import re
-from html import escape
+from html import escape, unescape
 from collections import deque
 from typing import Optional, Any
 from handcalcs.renderers.prose import prose_spans
@@ -227,8 +227,10 @@ class HTMLRenderer(BaseRenderer):
         # an accent marker; their keywords (``.hc-kw``) are set in the accent.
         ".handcalcs :where(.hc-header){"
         "background:var(--hc-tint);border-radius:4px;padding:0.1em 0.5em;}"
+        # The marker is a plain square: a header is not a control (it doesn't fold).
         ".handcalcs :where(.hc-header)::before{"
-        'content:"\\25B8";color:var(--hc-accent-text);margin-inline-end:0.4em;}'
+        'content:"\\25A0";font-size:0.7em;vertical-align:0.12em;'
+        "color:var(--hc-accent-text);margin-inline-end:0.55em;}"
         ".handcalcs :where(.hc-kw){color:var(--hc-accent-text);}"
         # The result of a calc with a substitution is highlighted; inline
         # comments are muted.
@@ -705,6 +707,11 @@ def swap_identifier(renderer: HTMLR, node: Name, base_context: BRC) -> Name:
     alone. Registered as a 'sym' rule on the Name node: the identifier is only
     shown in symbolic mode (numeric mode renders the Name's value instead).
     """
+    if node.function and isinstance(node.identifier, str):
+        # A function's name is one upright word: ``glulam_mr``, not glulam
+        # with a subscript.
+        node.identifier = escape(unescape(node.identifier))
+        return node
     options = identifier_options(renderer, base_context)
     identifier = node.identifier
     if identifier in options.symbols or is_identifier(identifier):
