@@ -21,6 +21,8 @@ from handcalcs.renderers.base import (
     quantity_power_base,
     OP_PRECEDENCE,
     operand_precedence,
+    dive_call,
+    render_symbolic,
 )
 
 from handcalcs.renderers.identifiers import (
@@ -45,6 +47,7 @@ from handcalcs.parsing.operator_nodes import (
 from handcalcs.parsing.inline_nodes import Attribute, InlineComment, FunctionCall
 from handcalcs.parsing.line_nodes import Import, Heading, CommentLine
 from handcalcs.parsing.block_nodes import (
+    DiveBlock,
     IfBlock,
     ElseBlock,
     CommentsBlock,
@@ -641,6 +644,16 @@ def for_block_header(
     # No trailing <br>: the ``.hc-header`` div supplies the break structurally.
     over_each = keyword(f"Iterating{_}over{_}each")
     return f"{over_each}{_}{target}{_}{keyword('in')}{_}{iterable}:"
+
+
+@HTMLRenderer.register("header:dive_block")
+def dive_block_header(
+    renderer: HTMLRenderer, node: DiveBlock, base_context: BaseRenderContext
+) -> str:
+    _ = base_context.current.space
+    call = render_symbolic(renderer, dive_call(node), base_context)
+    # No trailing <br>: the ``.hc-header`` div supplies the break structurally.
+    return f"{keyword('Calculating')}{_}{call}:"
 
 
 GREEK = GREEK_UNICODE

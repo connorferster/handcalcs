@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional, Callable
 from .nodes import List, Tuple, Dictionary, Set, HcNode
 from .line_nodes import CalcLine, ExprLine, CommentLine
+from .inline_nodes import FunctionCall, InlineComment, InlineCommand
 
 
 @dataclass
@@ -55,6 +56,25 @@ class ForBlock(HcBlockNode):
         default_factory=deque
     )
     type: str = "for_block"
+
+
+@dataclass
+class DiveBlock(HcBlockNode):
+    """
+    The body of a function called on a ``# hc: --dive`` line, with the values of
+    that call: shown before the line. ``call`` is the call as written, and
+    ``bindings`` its arguments matched to the function's parameters (see
+    ``Binding``); ``lines`` is the parsed body, ending at the ``return`` that
+    ran. ``comment`` is the calling line's inline comment, so that a ``# hc:
+    -i`` there hides the dive too.
+    """
+
+    call: Optional[FunctionCall] = None
+    bindings: deque = field(default_factory=deque)
+    lines: deque = field(default_factory=deque)
+    name: str = ""
+    comment: Optional[InlineComment | InlineCommand] = None
+    type: str = "dive_block"
 
 
 @dataclass

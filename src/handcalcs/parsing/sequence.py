@@ -4,6 +4,7 @@ from typing import Callable, Optional
 from .ast_parser import AST_Parser
 from .line_values import LineValues
 from .block_nodes import (
+    DiveBlock,
     ElifBlock,
     IfBlock,
     HcBlockNode,
@@ -42,6 +43,7 @@ class HcSequence(HcNode):
         tree = parser(source_code)
 
         tree = HcSequence.apply_blocks(tree, convert_if_tree)
+        trim_dives(tree)
         tree = group_lines(tree)
         tree = HcSequence.set_levels(tree, level=0)
         return cls(tree, "root", hc_globals, hc_locals)
@@ -169,7 +171,11 @@ def drop_after_return(tree: deque) -> bool:
     the function returned with). True if 'tree' ends at such a ``return``.
     """
     for idx, node in enumerate(tree):
-        if isinstance(node, ExprLine):
+        if isinstance(node, DiveBlock):
+            # A function's own scope: its ``return`` ends the dive, not the
+            # lines around it (see ``trim_dives``).
+            ended = False
+        elif isinstance(node, ExprLine):
             ended = node.return_expr
         elif isinstance(node, ElifBlock):
             branch = node.taken_branch()
@@ -183,6 +189,18 @@ def drop_after_return(tree: deque) -> bool:
                 tree.pop()
             return True
     return False
+
+
+def trim_dives(tree: deque) -> None:
+    """
+    End the body of each ``# hc: --dive`` block, at any depth, at the
+    ``return`` that ran (see ``drop_after_return``).
+    """
+    for node in tree:
+        if isinstance(node, DiveBlock):
+            drop_after_return(node.lines)
+        if hasattr(node, "lines"):
+            trim_dives(node.lines)
 
 
 def convert_if_tree(node: HcBlockNode) -> HcBlockNode:

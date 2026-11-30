@@ -141,6 +141,15 @@ FEATURE_CASES: tuple[FeatureCase, ...] = (
         "apple berry cherry",
     ),
     _case("winner-only", "apple = 3  # hc: -w\n", "apple"),
+    _case(
+        "dive",
+        "def grape(kiwi, lemon=2):\n"
+        "    melon = kiwi * lemon\n"
+        "    return melon\n"
+        "apple = 3\n"
+        "berry = grape(apple)  # hc: --dive\n",
+        "apple berry grape kiwi lemon melon",
+    ),
     # --- Assignment form ---
     _case(
         "mode", '# hc: mode = "ass res"\napple = 2\nberry = apple * 3\n', "apple berry"

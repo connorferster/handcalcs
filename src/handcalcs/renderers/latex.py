@@ -28,6 +28,7 @@ from handcalcs.renderers.base import (
     render_receiver,
     render_symbolic,
     render_params_block as base_render_params_block,
+    dive_call,
 )
 from handcalcs.renderers.prose import Span, prose_spans
 
@@ -89,6 +90,7 @@ from handcalcs.parsing.line_nodes import (
     CommentLine,
 )
 from handcalcs.parsing.block_nodes import (
+    DiveBlock,
     IfBlock,
     ElseBlock,
     ElifBlock,
@@ -721,6 +723,7 @@ class LatexRenderer(BaseRenderer):
     BOX = ("\\boxed{", "}")
     IF_EXP_KEYWORDS = ("\\;\\mathrm{if}\\;", "\\;\\mathrm{else}\\;")
     COMPREHENSION_KEYWORDS = ("\\;\\mathrm{for}\\;", "\\;\\mathrm{in}\\;")
+    DIVE_ARROW = "\\rightarrow"
     # A file written by ``to_file`` is a complete document; the output itself is
     # a fragment for a document's body. amssymb and xcolor are for CHECK_MARKS,
     # graphicx for scaling an over-wide math group (FIT_DEFINITION).
@@ -1087,6 +1090,12 @@ def for_block_header(renderer: LR, node: ForBlock, base_context: BRC) -> str:
     target = renderer.render(node.assigns[0], base_context)
     iterable = renderer.render(node.iterator[0], base_context)
     return f"Iterating over each ${target}$ in ${iterable}$:"
+
+
+@LR.register("header:dive_block")
+def dive_block_header(renderer: LR, node: DiveBlock, base_context: BRC) -> str:
+    call = render_symbolic(renderer, dive_call(node), base_context)
+    return f"Calculating ${call}$:"
 
 
 @LR.register("function_call")

@@ -77,6 +77,9 @@ class LineValues:
         tree = ast.parse(source)
         self.source = source
         self.line_offset = line_offset
+        # Subtracted from a column of the running code to give the column in
+        # 'source' (a dived function's body is dedented).
+        self.column_offset = 0
         # The line of the running code -> the first line (in 'source') of the
         # innermost statement on it.
         self.statement_of_line: dict[int, int] = {}
@@ -255,6 +258,9 @@ class CallRecord:
     values: LineValues
     arguments: dict
     globals: dict
+    # Where the call is written in the caller's source: (line, end line, column,
+    # end column), as ``ast`` gives them; None if Python doesn't know.
+    position: Optional[tuple] = None
     locals: dict = field(default_factory=dict)
     return_value: Any = None
     returned: bool = False
@@ -331,6 +337,7 @@ class _Session:
                 if name in f_locals
             },
             globals=frame.f_globals,
+            position=call_position(frame.f_back, parent.values),
         )
         parent.values.add_call(statement, run, record)
         on_line, finish, current = values.recorder()
@@ -355,11 +362,12 @@ class _Session:
         if code in self.bodies:
             return self.bodies[code]
         try:
-            source, line_offset = dive.code_body(code, drop_return=False)
+            source, line_offset = dive.code_body(code)
             values = LineValues(source, line_offset)
         except (OSError, TypeError, SyntaxError, StopIteration):
             values = None
         else:
+            values.column_offset = body_column_offset(code, values)
             new = set().union(*values.dives.values()) - self.candidates
             if new:
                 self.candidates |= new
@@ -367,6 +375,42 @@ class _Session:
                     self.on_new_candidates()
         self.bodies[code] = values
         return values
+
+
+def call_position(frame: FrameType, values: LineValues) -> Optional[tuple]:
+    """
+    The position in ``values``' source of the call ``frame`` is making: (line,
+    end line, column, end column), or None if Python doesn't know it.
+    """
+    try:
+        positions = frame.f_code.co_positions()
+        line, end_line, column, end_column = next(
+            itertools.islice(positions, frame.f_lasti // 2, None)
+        )
+    except (AttributeError, StopIteration):
+        return None
+    if None in (line, end_line, column, end_column):
+        return None
+    return (
+        line - values.line_offset,
+        end_line - values.line_offset,
+        column - values.column_offset,
+        end_column - values.column_offset,
+    )
+
+
+def body_column_offset(code: CodeType, values: LineValues) -> int:
+    """How far the body of ``code`` in its file is indented beyond ``values.source``."""
+    if not values.statement_of_line:
+        return 0
+    first = min(values.statement_of_line.values())
+    source_line = values.source.splitlines()[first - 1]
+    file_line = linecache.getline(code.co_filename, first + values.line_offset)
+    stripped = source_line.lstrip()
+    found = file_line.find(stripped) if stripped else -1
+    if found < 0:
+        return 0
+    return found - (len(source_line) - len(stripped))
 
 
 def scan_names(tree: ast.Module) -> tuple[frozenset, list]:

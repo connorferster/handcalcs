@@ -44,6 +44,25 @@ class Keyword(HcInlineNode):
 
 
 @dataclass
+class Binding(HcInlineNode):
+    """
+    An argument of a call that ``# hc: --dive`` opens, and the parameter of the
+    function it is passed as: ``argument → parameter`` in the dive's header.
+
+    ``argument`` is the argument as written (a node), and ``parameter`` a Name,
+    or None for an argument that can't be matched to one parameter (``*xs``,
+    ``**options``). A parameter left at its default has no argument: its
+    ``default`` is the value, shown as ``parameter=default``.
+    """
+
+    argument: Any = None
+    parameter: Optional[Name] = None
+    default: Any = None
+    is_default: bool = False
+    type: str = "binding"
+
+
+@dataclass
 class Compare(HcNode):
     comparison: deque[Constant | FunctionCall | Name | HcCompOp]
     type: str = "compare"

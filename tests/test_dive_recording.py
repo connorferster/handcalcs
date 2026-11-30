@@ -181,7 +181,8 @@ def test_a_dived_call_is_recorded(backend):
     assert call.return_value == 12
     assert call.returned
     assert call.locals["A"] == 12
-    assert call.source == "A = b * h\nreturn A"
+    # A final ``return A`` is left out: the body already shows A.
+    assert call.source == "A = b * h"
     # The body's own lines, with the values of this call.
     assert call.values.values_after(1) == {"A": 12}
     assert values.calls(3) == []
@@ -290,7 +291,7 @@ def test_a_function_defined_in_the_source(backend):
         """
     )
     (call,) = run(src, {}).calls(4)
-    assert call.source == "y = 2 * x\nreturn y"
+    assert call.source == "y = 2 * x"
     assert call.return_value == 8
 
 
