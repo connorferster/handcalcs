@@ -92,7 +92,7 @@ line hidden with `-i` hides its dive too.
 | Renderer | A dive is |
 |---|---|
 | ASCII, Markdown, LaTeX | the header, with the body indented (quoted in Markdown) |
-| HTML | a panel that folds, under the header |
+| HTML | a tinted header, with the body indented beside a coloured rule for each level |
 | Word | the header, with the body indented |
 | Excel | a header row, a row for each parameter (a formula reading the argument), then the body's rows, grouped so the dive folds away |
 
