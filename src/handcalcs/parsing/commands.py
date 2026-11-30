@@ -65,6 +65,10 @@ command_parser.add_argument("-c", "--param-cols", "--param_cols", type=int)
 # The calc-line columns to show; see ``mode_columns`` in renderers/base.py
 # (e.g. ``--mode no_num``, ``--mode ass sym res``). ``-m`` is ``--multiline``.
 command_parser.add_argument("--mode", nargs="+", action=JoinWords)
+# Render the bodies of the functions called on this line (inline) or on the lines
+# that follow (standalone; ``# hc: dive = False`` ends it), before the line. With
+# names (``--dive capacity``), only those functions. See parsing/dive.py.
+command_parser.add_argument("-d", "--dive", nargs="*")
 
 # ``-g`` (grid) opens a params block; ``-h`` is its rc1 spelling, still accepted.
 command_parser.add_argument(

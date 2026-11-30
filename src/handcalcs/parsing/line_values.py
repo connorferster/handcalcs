@@ -14,11 +14,16 @@ The recording watches the lines of the source's own frames run (with
 end of one statement and the start of the next. Only the names those two
 statements use are recorded, and values are not copied: an object that is
 changed in place later (``xs.append(4)``) shows its final state.
+
+A call made on a ``# hc: --dive`` line is recorded too, in its own
+``LineValues`` (a ``CallRecord`` in the caller's ``children``), and so are the
+calls on its own ``--dive`` lines, at any depth (see ``parsing/dive.py``).
 """
 
 from __future__ import annotations
 
 import ast
+import copy
 import io
 import itertools
 import linecache
@@ -26,11 +31,12 @@ import re
 import sys
 import tokenize
 from contextlib import contextmanager
-from dataclasses import dataclass
-from types import FrameType
-from typing import Callable, Iterator, Optional
+from dataclasses import dataclass, field
+from types import CodeType, FrameType
+from typing import Any, Callable, Iterator, Optional
 
 from .commands import split_condition
+from . import dive
 
 # Compound statements and the part of each that is its header line(s).
 HEADER_END = {
@@ -69,6 +75,7 @@ class LineValues:
 
     def __init__(self, source: str, line_offset: int = 0):
         tree = ast.parse(source)
+        self.source = source
         self.line_offset = line_offset
         # The line of the running code -> the first line (in 'source') of the
         # innermost statement on it.
@@ -90,6 +97,38 @@ class LineValues:
         # Names in ``{{ }}`` in comments are recorded with every statement.
         self.comment_names = comment_names(source) & self.names
         self.statements: dict[int, StatementValues] = {}
+        # ``# hc: --dive``: the setting of each statement that dives (True or the
+        # names given), and the names of the functions each one dives into.
+        self.dive_requests = dive.dive_requests(source, tree)
+        self.dives: dict[int, frozenset] = dive.dive_targets(self.dive_requests, tree)
+        # The first line of a diving statement -> the calls it made that were
+        # dived into, in the order they started (for a statement in a loop, in
+        # the last pass that made any).
+        self.children: dict[int, list[CallRecord]] = {}
+        self._child_entries: dict[int, int] = {}
+
+    def fresh(self) -> "LineValues":
+        """A copy with nothing recorded yet, for another call of the same body."""
+        values = copy.copy(self)
+        values.statements = {}
+        values.children = {}
+        values._child_entries = {}
+        return values
+
+    def add_call(self, statement: int, entry: int, record: "CallRecord") -> None:
+        """
+        Record a call that started while the statement on ``statement`` ran.
+        ``entry`` numbers that run of the statement: the calls of an earlier
+        run (an earlier pass of a loop) are replaced.
+        """
+        if self._child_entries.get(statement) != entry:
+            self.children[statement] = []
+            self._child_entries[statement] = entry
+        self.children[statement].append(record)
+
+    def calls(self, line: int) -> list:
+        """The calls dived into by the statement starting on ``line``."""
+        return self.children.get(line, [])
 
     def add_names(self, statement: int, names) -> None:
         """
@@ -132,7 +171,7 @@ class LineValues:
             for handler in getattr(stmt, "handlers", []):
                 self._map_statements(handler.body)
 
-    def recorder(self) -> tuple[Callable, Callable]:
+    def recorder(self) -> tuple[Callable, Callable, list]:
         """
         The functions a recording calls, which run for every line of the source
         (so they keep their state in local variables):
@@ -140,7 +179,10 @@ class LineValues:
         - ``on_line(code, line, frame=None)`` for a line event: a
           ``sys.monitoring`` LINE callback as it is, or called with the frame
           for a ``sys.settrace`` line event;
-        - ``finish(frame)``, when a recorded frame returns.
+        - ``finish(frame)``, when a recorded frame returns;
+
+        and the state they share, ``[statement, entry]``: the first line of the
+        statement running and a number for this run of it.
         """
         statement_of_line = self.statement_of_line
         statement_names = self.statement_names
@@ -150,7 +192,7 @@ class LineValues:
         # The names recorded when one statement ends and the next starts: the
         # names of both (one snapshot is the end of one and the start of the other).
         transition_names: dict[tuple, tuple] = {}
-        current = [None]
+        current = [None, 0]
 
         def on_line(code, line: int, frame: Optional[FrameType] = None) -> None:
             statement = statement_of_line.get(line)
@@ -183,6 +225,7 @@ class LineValues:
                 # it started with.
                 values.before = snapshot
             current[0] = statement
+            current[1] += 1
 
         def finish(frame: FrameType) -> None:
             previous = current[0]
@@ -191,7 +234,139 @@ class LineValues:
                 statements[previous].after = snapshot_of(frame, names)
             current[0] = None
 
-        return on_line, finish
+        return on_line, finish, current
+
+
+@dataclass(slots=True)
+class CallRecord:
+    """
+    A call made on a ``# hc: --dive`` line, recorded while it ran: the function's
+    body source (``source``, with ``line_offset`` to its file's lines), its
+    values line by line (``values``, which has the calls of its own ``--dive``
+    lines), the arguments its parameters started with, and, once it returned,
+    its locals and return value. ``returned`` is False when it raised (recorded
+    with ``sys.monitoring``; the ``sys.settrace`` fallback can't tell).
+    """
+
+    name: str
+    code: CodeType
+    source: str
+    line_offset: int
+    values: LineValues
+    arguments: dict
+    globals: dict
+    locals: dict = field(default_factory=dict)
+    return_value: Any = None
+    returned: bool = False
+
+    @property
+    def parameters(self) -> tuple[str, ...]:
+        """The function's parameter names, in order."""
+        return dive.parameters(self.code)
+
+
+@dataclass(slots=True)
+class _FrameEntry:
+    """A frame being recorded: its values, its recorder and, for a dive, its call."""
+
+    values: LineValues
+    on_line: Callable
+    finish: Callable
+    current: list
+    record: Optional[CallRecord] = None
+
+
+class _Session:
+    """
+    One recording: the source's own frames (``accept`` picks them) and the
+    frames of the calls they dive into. A frame is dived into when the frame
+    that called it is recorded, is running a ``--dive`` statement and the
+    statement names the function (``LineValues.dives``).
+    """
+
+    def __init__(self, values: LineValues, accept: Callable[[FrameType], bool]):
+        self.accept = accept
+        on_line, finish, current = values.recorder()
+        self.root = (values, on_line, finish, current)
+        self.frames: dict[FrameType, _FrameEntry] = {}
+        # The code of each function dived into -> its body's values (None when
+        # its source can't be read).
+        self.bodies: dict[CodeType, Optional[LineValues]] = {}
+        # The names of every function a recorded ``--dive`` line dives into: only
+        # code with one of these names can be dived into.
+        self.candidates: set = set().union(*values.dives.values())
+        # Called when a dived body adds names to 'candidates'.
+        self.on_new_candidates: Optional[Callable[[], None]] = None
+
+    def start(self, frame: FrameType) -> Optional[_FrameEntry]:
+        """The entry for a frame that starts, if it is recorded."""
+        if self.accept(frame):
+            entry = _FrameEntry(*self.root)
+            self.frames[frame] = entry
+            return entry
+        code = frame.f_code
+        if code.co_name not in self.candidates:
+            return None
+        parent = self.frames.get(frame.f_back)
+        if parent is None:
+            return None
+        statement, run = parent.current
+        names = parent.values.dives.get(statement)
+        if not names or code.co_name not in names or not dive.is_divable(code):
+            return None
+        body = self.body(code)
+        if body is None:
+            return None
+        values = body.fresh()
+        f_locals = frame.f_locals
+        record = CallRecord(
+            name=code.co_name,
+            code=code,
+            source=body.source,
+            line_offset=body.line_offset,
+            values=values,
+            arguments={
+                name: f_locals[name]
+                for name in dive.parameters(code)
+                if name in f_locals
+            },
+            globals=frame.f_globals,
+        )
+        parent.values.add_call(statement, run, record)
+        on_line, finish, current = values.recorder()
+        entry = _FrameEntry(values, on_line, finish, current, record)
+        self.frames[frame] = entry
+        return entry
+
+    def end(self, frame: FrameType, return_value: Any, returned: bool = True) -> None:
+        """A recorded frame returns (or raises, with ``returned=False``)."""
+        entry = self.frames.pop(frame, None)
+        if entry is None:
+            return
+        entry.finish(frame)
+        record = entry.record
+        if record is not None:
+            record.locals = dict(frame.f_locals)
+            record.return_value = return_value
+            record.returned = returned
+
+    def body(self, code: CodeType) -> Optional[LineValues]:
+        """The values to record a call of ``code`` in, or None if it has no source."""
+        if code in self.bodies:
+            return self.bodies[code]
+        try:
+            source, line_offset = dive.code_body(code, drop_return=False)
+            values = LineValues(source, line_offset)
+        except (OSError, TypeError, SyntaxError, StopIteration):
+            values = None
+        else:
+            new = set().union(*values.dives.values()) - self.candidates
+            if new:
+                self.candidates |= new
+                if self.on_new_candidates is not None:
+                    self.on_new_candidates()
+        self.bodies[code] = values
+        return values
 
 
 def scan_names(tree: ast.Module) -> tuple[frozenset, list]:
@@ -299,22 +474,34 @@ def _free_tool_id(monitoring) -> Optional[int]:
 @contextmanager
 def _monitoring_recording(values, accept, monitoring, tool: int):
     events = monitoring.events
-    traced = []
+    session = _Session(values, accept)
+    frames = session.frames
+    traced = set()
 
     def on_start(code, offset):
         frame = sys._getframe(1)
-        if accept(frame):
-            monitoring.set_local_events(tool, code, events.LINE | events.PY_RETURN)
-            traced.append(code)
+        if session.start(frame) is not None:
+            if code not in traced:
+                monitoring.set_local_events(tool, code, events.LINE | events.PY_RETURN)
+                traced.add(code)
             return None
-        # Not the source: this code is not reported again.
+        if code.co_name in session.candidates:
+            # A later call of this code may be on a ``--dive`` line.
+            return None
+        # Not recorded: this code is not reported again (until a dived body
+        # names it, see 'on_new_candidates').
         return monitoring.DISABLE
 
-    on_line, finish = values.recorder()
+    def on_line(code, line):
+        frame = sys._getframe(1)
+        entry = frames.get(frame)
+        if entry is not None:
+            entry.on_line(code, line, frame)
 
     def on_return(code, offset, retval):
-        finish(sys._getframe(1))
+        session.end(sys._getframe(1), retval)
 
+    session.on_new_candidates = monitoring.restart_events
     monitoring.use_tool_id(tool, "handcalcs")
     # Code that an earlier recording left out may be the source this time.
     monitoring.restart_events()
@@ -335,19 +522,24 @@ def _monitoring_recording(values, accept, monitoring, tool: int):
 
 @contextmanager
 def _settrace_recording(values, accept):
-    on_line, finish = values.recorder()
-
-    def trace_lines(frame: FrameType, event: str, arg) -> Callable:
-        if event == "line":
-            on_line(frame.f_code, frame.f_lineno, frame)
-        elif event == "return":
-            finish(frame)
-        return trace_lines
+    session = _Session(values, accept)
 
     def trace_calls(frame: FrameType, event: str, arg) -> Optional[Callable]:
-        if event == "call" and accept(frame):
+        if event != "call":
+            return None
+        entry = session.start(frame)
+        if entry is None:
+            return None
+        on_line = entry.on_line
+
+        def trace_lines(frame: FrameType, event: str, arg) -> Callable:
+            if event == "line":
+                on_line(frame.f_code, frame.f_lineno, frame)
+            elif event == "return":
+                session.end(frame, arg)
             return trace_lines
-        return None
+
+        return trace_lines
 
     previous = sys.gettrace()
     sys.settrace(trace_calls)
