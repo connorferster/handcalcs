@@ -14,6 +14,7 @@ from .display import show
 from ..parsing.sequence import HcSequence, drop_after_return
 from ..parsing.line_values import LineValues, recording
 from ..parsing import sympy_substitution
+from ..parsing.dive import code_body, returns_names_only  # noqa: F401
 from .. import config
 
 
@@ -26,52 +27,10 @@ def function_body(func, docstring: bool = True) -> tuple[str, int]:
     """
     The source of ``func``'s body, dedented, without its decorators and ``def``
     line: the calculation the decorator renders. Also the number to add to a
-    line number of that source to give the line in ``func``'s file.
-
-    The comment lines directly above the first statement belong to the body (a
-    heading or a note opening the calculation). A final ``return`` that only
-    names values (``return M`` or ``return M, V``) is left out: the body already
-    shows them. ``inspect.getsource`` returns a nested function or a method
-    still indented, so it is dedented before parsing.
-
-    With ``docstring=False`` the docstring is left out too; the comment lines
-    between it and the first statement are kept.
+    line number of that source to give the line in ``func``'s file. See
+    ``handcalcs.parsing.dive.code_body``.
     """
-    source = textwrap.dedent(inspect.getsource(func))
-    tree = ast.parse(source)
-    node = next(
-        node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name == func.__name__
-    )
-    lines = source.splitlines()
-    # ``getsource`` starts at the first line of the code object (its first
-    # decorator, if any).
-    file_offset = func.__code__.co_firstlineno - 1
-    statements = node.body
-    has_docstring = ast.get_docstring(node, clean=False) is not None
-    if not docstring and has_docstring:
-        statements = statements[1:]
-    if not statements:
-        # Nothing but a docstring.
-        return "", file_offset + node.end_lineno
-    first = statements[0]
-    if first.lineno == node.lineno:
-        # A one-line def (``def f(x): return x * 2``): the body shares the def line.
-        body = "\n".join(ast.get_source_segment(source, stmt) for stmt in statements)
-        return body, file_offset + node.lineno - 1
-    # The comment lines directly above the first statement; the scan stops at the
-    # def line, or at the end of a docstring that is left out.
-    floor = node.body[0].end_lineno if statements is not node.body else node.lineno
-    start = first.lineno - 1
-    while start - 1 >= floor and lines[start - 1].lstrip().startswith("#"):
-        start -= 1
-    end = node.end_lineno
-    last = statements[-1]
-    if len(statements) > 1 and returns_names_only(last):
-        end = last.lineno - 1
-    return textwrap.dedent("\n".join(lines[start:end])), file_offset + start
+    return code_body(inspect.unwrap(func).__code__, docstring)
 
 
 class SympyFunction:
@@ -135,16 +94,6 @@ class SympyFunction:
         copy.__defaults__ = func.__defaults__
         copy.__kwdefaults__ = func.__kwdefaults__
         return copy
-
-
-def returns_names_only(stmt: ast.stmt) -> bool:
-    """True for ``return``, ``return M`` and ``return M, V``."""
-    if not isinstance(stmt, ast.Return):
-        return False
-    if stmt.value is None:
-        return True
-    values = stmt.value.elts if isinstance(stmt.value, ast.Tuple) else [stmt.value]
-    return all(isinstance(value, ast.Name) for value in values)
 
 
 def handcalc(
