@@ -25,6 +25,7 @@ x = a / b  # hc: -f .2f        <- applies to this line only
 | | `--pagebreak` (`--page-break`) | Start a new page: before the next line when on its own line, after the line when inline. |
 | `-i` | `--ignore` | Run the line but leave it out of the output. On its own line, hide every following line. |
 | `-s` | `--show` | Show the line, or every following line, again after `-i`. |
+| `-d` | `--dive [NAME ...]` | Show the working inside the functions the line calls, before it. See [The functions a calculation calls](functions.md). |
 
 `-i` and `-s` may end with a condition, a Python expression: `# hc: -s M_f > 0` shows
 what follows if it is true and hides it if it is false. See

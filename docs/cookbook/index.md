@@ -47,6 +47,7 @@ GitHub issue that asked for it is linked where there is one.
 | change colors or alignment | [Colors](documents.md#colors), [alignment](documents.md#left-aligned-or-centred-equations) |
 | **Apps** | |
 | render from a script, or a function | [Scripts](workflows.md#render-from-a-plain-python-script), [functions](workflows.md#turn-a-calculation-function-into-a-rendered-one) |
+| show the working inside my own calculation functions | [`# hc: --dive`](../getting-started/functions.md) |
 | run one calculation for many designs | [Many designs](workflows.md#run-one-calculation-for-many-designs) |
 | show calculations in a web or desktop app | [Web apps](workflows.md#rendered-calculations-in-a-web-app), [desktop apps](workflows.md#rendered-calculations-in-a-desktop-app) |
 

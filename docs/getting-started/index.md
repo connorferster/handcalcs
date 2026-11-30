@@ -115,6 +115,12 @@ Headings, prose, inline comments, parameter grids, conditionals and loops.
 `# hc:` commands for number formats, long equations, grids and spacing.
 :::
 
+:::{grid-item-card} The functions a calculation calls
+:link: functions
+:link-type: doc
+`# hc: --dive` shows the working inside the functions a line calls.
+:::
+
 :::{grid-item-card} Formatting numbers
 :link: formatting-numbers
 :link-type: doc
@@ -156,6 +162,7 @@ installation
 how-it-works
 writing-calculations
 comment-commands
+functions
 formatting-numbers
 configuration
 units

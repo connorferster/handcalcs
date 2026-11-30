@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `# hc: --dive` (`-d`) shows the working inside the functions a line calls, before the
+  line: a header matching each argument to its parameter (`Z_x → Z`, `φ=0.9` for a
+  default), then the function's body with the values of that call. A function's own
+  `--dive` lines go a level deeper. Every renderer draws it. In Excel, a dive is a
+  group of rows that folds away, and its names have the function's name in front. See
+  [The functions a calculation calls](../getting-started/functions.md).
+- Comments inside a function or class definition are no longer shown at the top level
+  of the calculation.
+
 ## 2.0.1 (2026-11-27)
 
 - A `# hc: -g` grid also takes bare names (`b_w` on its own line): each is a cell

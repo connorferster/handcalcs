@@ -21,6 +21,7 @@ line; at the end of a line it applies to that line. See
 | | `--pagebreak`, `--page-break` | (one-shot) | flag | Page break (see below) |
 | `-i` | `--ignore` | `ignore` | flag, or flag + condition | Leave lines out of the output |
 | `-s` | `--show` | `ignore` (`False`) | flag, or flag + condition | Show lines again after `-i` |
+| `-d [NAME ...]` | `--dive` | `dive` | flag, or flag + function names | Show the bodies of the functions the line calls (see below) |
 | `-w` | `--if-winner-only`, `--winner` | `if_winner_only` | flag | Accepted; no effect in 2.0 |
 
 Source: {src}`handcalcs.parsing.commands`.
@@ -50,6 +51,23 @@ nothing at the end of a block header (`if ...:`) or inside a `;` parameter line.
 A custom renderer receives the break as the item `handcalcs.renderers.base.PAGE_BREAK`
 (`"\f"`) in `join_item`.
 
+### Dives
+
+`# hc: --dive` (`-d`) on a line puts a `DiveBlock` before it for each call it made to a
+Python function: `call` (the `FunctionCall`), `bindings` (a `Binding` per parameter:
+`argument → parameter`, or `parameter=default`), `lines` (the parsed body, run with
+that call's values) and `returns` (the name a final `return <name>` gives back). With
+names (`--dive f g`) only those functions are opened. On its own line the command
+applies to the following lines until `# hc: dive = False`. Which lines dive is read from
+the source ({src}`handcalcs.parsing.dive`); the calls are recorded while it runs, in
+the same pass as each line's values ({src}`handcalcs.parsing.line_values`, `CallRecord`).
+
+A renderer draws a dive as a block: its header comes from the `header:dive_block`
+handler, and each binding from the `binding` handler. The base handler joins an argument
+and its parameter with the class attribute `DIVE_ARROW` (`→`; LaTeX `\rightarrow`). The
+`dive_block` handler restores the render context after the body, so the body's commands
+stay in it.
+
 ### Boxed results
 
 `# hc: --boxed` draws a box around the last value of a line: its result, or, on a
@@ -76,6 +94,7 @@ Python; if that fails, it is parsed as flags.
 | `format_code` | a format code string |
 | `mode` | `"full"`, or a string containing any of `ass`, `sym`, `num`, `res` |
 | `multiline`, `param_line`, `units`, `sympy`, `ignore` | `True` / `False` |
+| `dive` | `True` / `False`, or a string of function names (`"f g"`) |
 | `param_cols` | integer |
 | `assign` | the symbol between steps (default `"="`) |
 | `subscripts` | `"comma"` or `"nested"` |
