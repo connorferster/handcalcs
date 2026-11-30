@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 (2026-11-30)
 
 - `# hc: --dive` (`-d`) shows the working inside the functions a line calls, before the
   line: a header matching each argument to its parameter (`Z_x → Z`, `φ=0.9` for a
