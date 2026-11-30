@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from collections import deque, ChainMap
 from typing import Callable, Optional
-from .ast_parser import AST_Parser
+from .ast_parser import AST_Parser, docstring_as_comment
 from .line_values import LineValues
 from .block_nodes import (
     DiveBlock,
@@ -32,6 +32,7 @@ class HcSequence(HcNode):
         hc_globals: dict,
         hc_locals: dict,
         line_values: Optional[LineValues] = None,
+        docstring: bool = False,
     ):
         """
         Builds an HcSequence tree from Python source code. With 'line_values'
@@ -41,6 +42,10 @@ class HcSequence(HcNode):
         context = ChainMap(hc_locals, hc_globals)
         parser = AST_Parser(context, line_values=line_values)
         tree = parser(source_code)
+        if docstring:
+            # A function's body (``@handcalc``): its docstring is a note, set as
+            # prose, not a string expression among the calculations.
+            tree = docstring_as_comment(tree)
 
         tree = HcSequence.apply_blocks(tree, convert_if_tree)
         trim_dives(tree)

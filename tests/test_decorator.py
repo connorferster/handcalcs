@@ -483,3 +483,18 @@ def test_source_filenames_are_unique():
     first, second = source_filename("a = 1\n"), source_filename("b = 2\n")
     assert first != second
     assert linecache.getlines(first) == ["a = 1\n"]
+
+
+def test_docstring_is_prose_in_markdown():
+    from handcalcs.renderers import MarkdownRenderer
+
+    @handcalc(MarkdownRenderer())
+    def area(b, h):
+        """Area of a rectangle."""
+        A = b * h
+        return A
+
+    _, out = area(2, 3)
+    first = out.strip().split("\n\n")[0]
+    assert first == "Area of a rectangle."
+    assert "aligned} Area" not in out
