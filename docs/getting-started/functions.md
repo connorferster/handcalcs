@@ -87,6 +87,38 @@ Commands inside a function's body apply inside it only. A `# hc: -f .1f` in the 
 formats the body's lines, and the lines after the call keep the format they had. A
 line hidden with `-i` hides its dive too.
 
+## A quieter dive
+
+Three settings change how a dive is shown. Each is off until you set it, so a dive
+looks as above by default.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `dive_fold` | `False` | An argument passed under its own name is shown as the name alone: `F_y`, not `F_y → F_y`. A renamed argument (`Z_x → Z`), an expression and a default (`φ=0.9`) are kept. |
+| `dive_header` | `True` | `False` leaves out the "Calculating ..." line. The function's lines are still indented. |
+| `dive_dedent` | `False` | With the header left out, sets the function's lines flush with the lines around them, as if they were written there. |
+
+```{hc-example}
+# hc: dive_header = False; dive_dedent = True
+def plastic_moment(Z, F_y):
+    M_p = Z * F_y
+    return M_p
+
+Z_x = 1210e3  # mm³
+F_y = 350     # MPa
+M_p = plastic_moment(Z_x, F_y)  # hc: --dive
+```
+
+Set them like any other setting:
+
+- in the code, on a line of their own: `# hc: dive_fold = True`. As with every
+  command, the setting holds for the lines after it, and inside a function only for
+  that function;
+- for one render: `render_context={"dive_header": False}` on `@handcalc` or `HandCalcs`;
+- for the session or for good: `handcalcs.set_option("dive_fold", True)`, then
+  `handcalcs.save_config()` (see [Configuration](configuration.md));
+- on the command line: `--dive-fold`, `--dive-header False`, `--dive-dedent`.
+
 ## In each renderer
 
 | Renderer | A dive is |
@@ -95,6 +127,11 @@ line hidden with `-i` hides its dive too.
 | HTML | a tinted header, with the body indented beside a coloured rule for each level |
 | Word | the header, with the body indented |
 | Excel | a header row, a row for each parameter (a formula reading the argument), then the body's rows, grouped so the dive folds away |
+
+With `dive_fold`, Excel folds the header row's text, but keeps a row for every
+parameter, because the formulas read them. Without the header (`dive_header = False`)
+there is no header row, and the rows are still grouped; with `dive_dedent` too, they
+aren't grouped.
 
 In Excel, each name inside a dive has the function's name in front
 (`flexural_resistance.M_r`), so it never clashes with the sheet's own `M_r`. The calling

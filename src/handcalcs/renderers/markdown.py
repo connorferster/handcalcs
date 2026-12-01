@@ -1,6 +1,6 @@
 import re
 
-from handcalcs.renderers.base import BaseRenderContext
+from handcalcs.renderers.base import BaseRenderContext, HiddenHeader
 from handcalcs.renderers.latex import LatexRenderer, OPERATOR_SYMBOLS, import_source
 from handcalcs.renderers.prose import prose_spans
 
@@ -203,6 +203,9 @@ class MarkdownRenderer(LatexRenderer):
         if item and isinstance(item, list) and isinstance(item[-1], list):
             header, body = item[0], item[-1]
             is_math = bool(body) and body[0] == self.MATH_OPEN
+            if not is_math and isinstance(header, HiddenHeader):
+                # A dive without its header: the body still quoted.
+                return self.quote(self.join_items(body, depth + 1, base_context))
             if not is_math and isinstance(header, str) and header.strip():
                 return [
                     f"{self.paragraph(header)}\n\n",

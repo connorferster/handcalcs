@@ -5,6 +5,7 @@ import pathlib
 from typing import Any, ClassVar, Optional
 
 from handcalcs.renderers.base import (
+    HiddenHeader,
     PAGE_BREAK,
     BaseRenderContext,
     BaseRenderer,
@@ -210,6 +211,9 @@ class WordRenderer(BaseRenderer):
                 )
                 if rows:
                     writer.math_group(rows, body[0].layout, depth)
+            elif isinstance(header, HiddenHeader):
+                # A dive without its header: the body still indented.
+                self.write_items(writer, body, depth + 1, base_context)
             elif isinstance(header, str) and header.strip():
                 writer.prose(header, depth)
                 self.write_items(writer, body, depth + 1, base_context)

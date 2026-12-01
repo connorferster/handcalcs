@@ -19,6 +19,9 @@ handcalcs.save_config()                      # and every session after
 | `jupyter_renderer` | `"markdown"` | The `%%render` cell magic. Also set by `%hc_default_renderer`. |
 | `line_values` | `True` | `HandCalcs`, `%%render` and `@handcalc`: record each line's values while the code runs. See [line values](#line-values). |
 | `hidden_by_default` | `False` | Every renderer: start each calculation hidden, as if it began with `# hc: -i`, so only lines shown with `# hc: -s` appear. See [Show only what you mark](../cookbook/showing-and-hiding.md#show-only-what-you-mark). |
+| `dive_fold` | `False` | Every renderer: in a `# hc: --dive` header, show an argument passed under its own name as the name alone. See [A quieter dive](functions.md#a-quieter-dive). |
+| `dive_header` | `True` | Every renderer: `False` leaves out a dive's "Calculating ..." line. |
+| `dive_dedent` | `False` | Every renderer: with `dive_header` off, set a dive's lines flush with the lines around them. |
 
 Renderer names are `base`, `ascii`, `latex`, `markdown`, `html` and `excel`, plus the
 name of any custom renderer that has been imported.

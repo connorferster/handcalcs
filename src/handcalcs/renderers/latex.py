@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Optional, Any
 from handcalcs.renderers.base import (
+    HiddenHeader,
     elide_items,
     elide_matrix,
     value_format_code,
@@ -796,6 +797,13 @@ class LatexRenderer(BaseRenderer):
             header, body = item[0], item[-1]
             if body and body[0] == self.MATH_OPEN:
                 return self.join_math_group(body[1:-1], depth, base_context)
+            if isinstance(header, HiddenHeader):
+                # A dive without its header: the body still indented.
+                return [
+                    f"{self.BLOCK_OPEN}\n",
+                    *self.join_items(body, depth + 1, base_context),
+                    f"{self.BLOCK_CLOSE}\n\n",
+                ]
             if not (isinstance(header, str) and header.strip()):
                 return self.join_items(body, depth, base_context)
             return [

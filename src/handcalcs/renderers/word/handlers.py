@@ -36,6 +36,7 @@ from handcalcs.parsing.nodes import (
 )
 from handcalcs.parsing.operator_nodes import DivOp, FloorOp, HcUnaryOp, PowOp
 from handcalcs.renderers.base import (
+    folds,
     elide_items,
     elide_matrix,
     value_format_code,
@@ -656,6 +657,8 @@ def render_binding(renderer: WR, node: Binding, base_context: BRC) -> str:
     if node.is_default:
         default = render_numeric(renderer, _reify(node.default), base_context)
         return f"{parameter}{omml.run('=')}{default}"
+    if folds(node, base_context):
+        return parameter
     argument = render_symbolic(renderer, node.argument, base_context)
     return f"{argument}{omml.run(renderer.DIVE_ARROW)}{parameter}"
 

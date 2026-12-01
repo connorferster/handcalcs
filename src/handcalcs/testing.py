@@ -150,6 +150,38 @@ FEATURE_CASES: tuple[FeatureCase, ...] = (
         "berry = grape(apple)  # hc: --dive\n",
         "apple berry grape kiwi lemon melon",
     ),
+    _case(
+        "dive-fold",
+        "# hc: dive_fold = True\n"
+        "def grape(kiwi, lemon=2):\n"
+        "    melon = kiwi * lemon\n"
+        "    return melon\n"
+        "kiwi = 3\n"
+        "berry = grape(kiwi)  # hc: --dive\n",
+        "berry grape kiwi lemon melon",
+    ),
+    _case(
+        "dive-no-header",
+        "# hc: dive_header = False\n"
+        "def grape(kiwi, lemon=2):\n"
+        "    melon = kiwi * lemon\n"
+        "    return melon\n"
+        "apple = 3\n"
+        "berry = grape(apple)  # hc: --dive\n",
+        "apple berry kiwi lemon melon",
+        "Calculating",
+    ),
+    _case(
+        "dive-dedent",
+        "# hc: dive_header = False; dive_dedent = True\n"
+        "def grape(kiwi, lemon=2):\n"
+        "    melon = kiwi * lemon\n"
+        "    return melon\n"
+        "apple = 3\n"
+        "berry = grape(apple)  # hc: --dive\n",
+        "apple berry kiwi lemon melon",
+        "Calculating",
+    ),
     # --- Assignment form ---
     _case(
         "mode", '# hc: mode = "ass res"\napple = 2\nberry = apple * 3\n', "apple berry"

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Three settings make a `# hc: --dive` quieter (#400). `dive_fold` shows an argument
+  passed under its own name as the name alone (`F_y`, not `F_y → F_y`).
+  `dive_header = False` leaves out the "Calculating ..." line, and `dive_dedent` then
+  sets the function's lines flush with the lines around them. Set them with
+  `# hc: dive_fold = True`, `render_context=`, `set_option` or the command line. See
+  [A quieter dive](../getting-started/functions.md#a-quieter-dive).
+
 ## 2.1.0 (2026-11-30)
 
 - `# hc: --dive` (`-d`) shows the working inside the functions a line calls, before the

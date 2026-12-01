@@ -5,6 +5,7 @@ from collections import deque
 from typing import Optional, Any
 from handcalcs.renderers.prose import prose_spans
 from handcalcs.renderers.base import (
+    HiddenHeader,
     BaseRenderer,
     elide_matrix,
     render_constant as render_base_constant,
@@ -402,6 +403,11 @@ class HTMLRenderer(BaseRenderer):
         if isinstance(item[-1], list):
             header, body = item[0], item[-1]
             inner = "".join(self.join_items(body, depth + 1, base_context))
+            if isinstance(header, HiddenHeader):
+                # A dive without its header: the body still indented.
+                if not inner:
+                    return []
+                return [f'<div class="hc-block"><div class="hc-body">{inner}</div></div>']
             # A headerless (flat) block only groups consecutive lines and
             # introduces no intro line: emit its body directly, no wrapper.
             if not (isinstance(header, str) and header.strip()):

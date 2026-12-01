@@ -479,7 +479,8 @@ def render_dive_block(renderer: ER, node: DiveBlock, base_context: BRC) -> list[
     """
     A ``# hc: --dive``: a header row, a row for each parameter (``Z = Z_x``, a
     formula, or a default's value), then the rows of the body, all grouped one
-    outline level deeper so the dive folds away. The rows use names of their
+    outline level deeper so the dive folds away. ``dive_header = False`` drops
+    the header row; with ``dive_dedent = True`` too, the rows aren't grouped. The rows use names of their
     own (a parameter ``F_y`` passed ``F_y`` is ``F_y_2``); the calling line's
     formula reads the cell of the name the function returns.
     """
@@ -489,8 +490,12 @@ def render_dive_block(renderer: ER, node: DiveBlock, base_context: BRC) -> list[
     state.symbols.prefix = f"{prefix}{to_excel_name(node.name)}."
     global_settings = dict(vars(base_context.global_context))
     base_context.line_context = RenderContext.sparse()
+    context = base_context.current
+    show_header = getattr(context, "dive_header", True)
+    dedent = not show_header and getattr(context, "dive_dedent", False)
+    fold = getattr(context, "dive_fold", False)
     try:
-        rows: list[Row] = [DiveRow(dive_header_text(node))]
+        rows: list[Row] = [DiveRow(dive_header_text(node, fold))] if show_header else []
         for binding in node.bindings:
             if binding.parameter is None or isinstance(binding.argument, Tuple):
                 raise incompatible(
@@ -521,17 +526,25 @@ def render_dive_block(renderer: ER, node: DiveBlock, base_context: BRC) -> list[
         vars(base_context.global_context).clear()
         vars(base_context.global_context).update(global_settings)
         base_context.line_context = RenderContext.sparse()
+    if dedent:
+        # Flush with the rows around it: no outline level of its own.
+        return rows
     return [replace(row, outline=row.outline + 1) for row in rows]
 
 
-def dive_header_text(node: DiveBlock) -> str:
-    """``Calculating f(Z_x → Z, phi=0.9):``, as plain text."""
+def dive_header_text(node: DiveBlock, fold: bool = False) -> str:
+    """
+    ``Calculating f(Z_x → Z, phi=0.9):``, as plain text. With 'fold'
+    (``dive_fold``), an argument passed under its own name is the name alone.
+    """
     parts = []
     for binding in node.bindings:
         if binding.parameter is None:
             parts.append(binding.source)
         elif binding.is_default:
             parts.append(f"{binding.parameter.identifier}={binding.default!r}")
+        elif fold and binding.source == binding.parameter.source_identifier:
+            parts.append(binding.source)
         else:
             parts.append(f"{binding.source} → {binding.parameter.identifier}")
     namespace = getattr(node.call.namespace, "identifier", "") or ""
