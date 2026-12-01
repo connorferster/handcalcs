@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (2026-12-01)
 
 - Three settings make a `# hc: --dive` quieter (#400). `dive_fold` shows an argument
   passed under its own name as the name alone (`F_y`, not `F_y → F_y`).
