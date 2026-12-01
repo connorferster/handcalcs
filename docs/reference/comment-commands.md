@@ -68,6 +68,15 @@ and its parameter with the class attribute `DIVE_ARROW` (`→`; LaTeX `\rightarr
 `dive_block` handler restores the render context after the body, so the body's commands
 stay in it.
 
+Three context fields change how a dive is drawn. `dive_fold` makes the base `binding`
+handler (and Word's) return the parameter alone when the argument is a `Name` with the
+same source identifier (`folds()` in {src}`handcalcs.renderers.base`). With
+`dive_header = False`, the `dive_block` handler replaces the header with
+`HIDDEN_HEADER`, a `HiddenHeader` (an empty `str` subclass): the join step writes no
+line for it but still indents the body. With `dive_dedent = True` too, the header is a
+plain `""`, so the body is joined flush, like a `CalcsBlock`'s. A renderer that overrides
+`join_item` should handle a `HiddenHeader` before its check for an empty header.
+
 ### Boxed results
 
 `# hc: --boxed` draws a box around the last value of a line: its result, or, on a
@@ -95,6 +104,7 @@ Python; if that fails, it is parsed as flags.
 | `mode` | `"full"`, or a string containing any of `ass`, `sym`, `num`, `res` |
 | `multiline`, `param_line`, `units`, `sympy`, `ignore` | `True` / `False` |
 | `dive` | `True` / `False`, or a string of function names (`"f g"`) |
+| `dive_fold`, `dive_header`, `dive_dedent` | `True` / `False` (see Dives above) |
 | `param_cols` | integer |
 | `assign` | the symbol between steps (default `"="`) |
 | `subscripts` | `"comma"` or `"nested"` |

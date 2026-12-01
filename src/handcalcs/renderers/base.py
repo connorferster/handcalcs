@@ -319,6 +319,17 @@ class ContextKeyError(Exception):
     pass
 
 
+class HiddenHeader(str):
+    """
+    The header of a block whose header line is left out (a dive with
+    ``dive_header = False``): the join step writes no line for it, but still
+    indents the block's body, unlike an empty header, whose body is flush.
+    """
+
+
+HIDDEN_HEADER = HiddenHeader("")
+
+
 class RenderContext:
     def __init__(
         self,
@@ -608,6 +619,8 @@ class BaseRenderer:
         # a list. An all-string list is a rendered line.
         if isinstance(item[-1], list):
             header, body = item[0], item[-1]
+            if isinstance(header, HiddenHeader):
+                return self.join_items(body, depth + 1, base_context)
             # A headerless (flat) block -- e.g. a CommentsBlock/CalcsBlock, which
             # only groups consecutive lines and introduces no intro line -- emits
             # no header and keeps its body at the current depth rather than
@@ -2191,11 +2204,23 @@ def render_dive_block(
     The body of a function a ``# hc: --dive`` line called, under a header naming
     the call. The ``# hc:`` commands in the body apply inside it only: the
     settings of the lines around it are restored after it.
+
+    ``dive_header = False`` leaves the header out; the body then stays one level
+    in (a ``HIDDEN_HEADER``), or is flush with the lines around it with
+    ``dive_dedent = True``.
     """
     global_settings = dict(vars(base_context.global_context))
     base_context.line_context = RenderContext.sparse()
+    context = base_context.current
+    show_header = getattr(context, "dive_header", True)
+    dedent = getattr(context, "dive_dedent", False)
     try:
-        return render_block_body(renderer, node, base_context)
+        block = render_block_body(renderer, node, base_context)
+        if not show_header:
+            # No header line: the body is flush with the lines around it
+            # (``dive_dedent``) or, by default, still one level in.
+            block[0] = "" if dedent else HIDDEN_HEADER
+        return block
     finally:
         vars(base_context.global_context).clear()
         vars(base_context.global_context).update(global_settings)
@@ -2220,13 +2245,28 @@ def dive_block_header(
     return f"Calculating{_}{call}:"
 
 
+def folds(node: Binding, base_context: BaseRenderContext) -> bool:
+    """
+    True if ``dive_fold`` is on and ``node`` passes a name as the parameter of
+    the same name (``F_y → F_y``), which is then shown as the name alone.
+    """
+    return (
+        bool(getattr(base_context.current, "dive_fold", False))
+        and node.parameter is not None
+        and not node.is_default
+        and isinstance(node.argument, Name)
+        and node.argument.source_identifier == node.parameter.source_identifier
+    )
+
+
 @BaseRenderer.register("binding")
 def render_binding(
     renderer: BaseRenderer, node: Binding, base_context: BaseRenderContext
 ) -> str:
     """
     An argument of a dived call and its parameter: ``argument → parameter``, both
-    symbolic, or ``parameter=value`` for a parameter left at its default.
+    symbolic, or ``parameter=value`` for a parameter left at its default. With
+    ``dive_fold = True``, an argument passed under its own name is the name alone.
     """
     if node.parameter is None:
         return render_symbolic(renderer, node.argument, base_context)
@@ -2234,6 +2274,8 @@ def render_binding(
     if node.is_default:
         default = render_numeric(renderer, _reify(node.default), base_context)
         return f"{parameter}={default}"
+    if folds(node, base_context):
+        return parameter
     _ = base_context.current.space
     argument = render_symbolic(renderer, node.argument, base_context)
     return f"{argument}{_}{renderer.DIVE_ARROW}{_}{parameter}"

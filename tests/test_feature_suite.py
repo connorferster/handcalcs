@@ -18,6 +18,9 @@ EXCEL_INCOMPATIBLE = {
     "collection",
     "for-block",
     "dive",
+    "dive-fold",
+    "dive-no-header",
+    "dive-dedent",
 }
 
 

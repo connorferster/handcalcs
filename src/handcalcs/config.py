@@ -6,7 +6,7 @@ bare ``HandCalcs()`` behaves the way they prefer. The configuration is a JSON fi
 stored in the per-user config location for the operating system (resolved by
 ``platformdirs``), e.g. ``~/.config/handcalcs/hc_config.json`` on Linux.
 
-Five base options are recognised:
+Eight base options are recognised:
 
 - ``default_renderer``: the ``name`` of the renderer a bare ``HandCalcs()`` uses.
 - ``jupyter_renderer``: the ``name`` of the renderer the ``%%render`` cell magic
@@ -19,6 +19,11 @@ Five base options are recognised:
   every line shows the values after the run (see ``parsing.line_values``).
 - ``hidden_by_default``: start every render hidden, as if it began with
   ``# hc: -i``, so only what a ``# hc: -s`` shows is rendered.
+- ``dive_fold``, ``dive_header``, ``dive_dedent``: how a ``# hc: --dive`` is
+  shown. ``dive_fold`` shows an argument passed under its own name as the name
+  alone (``F_y``, not ``F_y → F_y``); ``dive_header = False`` leaves out the
+  "Calculating f(...):" line; ``dive_dedent`` then sets the function's lines
+  flush with the lines around them.
 
 In addition, arbitrary extra fields may be set. These are ignored by the base
 renderer but are threaded onto the render context when rendering, so a custom
@@ -49,6 +54,9 @@ DEFAULTS: dict[str, Any] = {
     "format_code": ".5g",
     "line_values": True,
     "hidden_by_default": False,
+    "dive_fold": False,
+    "dive_header": True,
+    "dive_dedent": False,
 }
 
 # The base options whose value type is validated by set_option.
@@ -60,6 +68,9 @@ _BASE_OPTION_TYPES: dict[str, type] = {
     "format_code": str,
     "line_values": bool,
     "hidden_by_default": bool,
+    "dive_fold": bool,
+    "dive_header": bool,
+    "dive_dedent": bool,
 }
 
 # The options that choose a renderer (rather than configure rendering); they are
