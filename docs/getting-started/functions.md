@@ -1,9 +1,9 @@
-# Showing the functions a calculation calls
+# Diving into pre-written functions
 
 A calculation is often built from functions written once and used again: a section
-property, a resistance, a check. `# hc: --dive` (or `-d`) on a line shows the working
-inside each function the line calls, with the values of that call, before the line
-itself. You don't need `@handcalc` on the functions.
+property, a resistance, a check. `# hc: --dive` (or `-d`) on a line renders the
+calculations within the function, with the values of that call, before the line
+itself. You don't need `@handcalc` on the functions you dive into.
 
 ```{hc-example}
 def plastic_moment(Z, F_y):
@@ -21,22 +21,22 @@ F_y = 350     # MPa
 M_r = flexural_resistance(Z_x, F_y)  # hc: --dive
 ```
 
-The block starts with a header that names the call and matches each argument to the
-parameter it is passed as: `Z_x → Z` means the line passes `Z_x`, and the function calls
-it `Z`. Every parameter is listed, the ones with the same name too (`F_y → F_y`). A
-parameter left at its default shows its value, `φ=0.9`. An argument that is an
+The block starts with a header that maps the name of the outer variable (the argument
+being passed in) to each parameter of the function (the name of the variable within
+the function body). These mappings are shown using arrows, e.g. `Z_x → Z`. Every parameter is listed. Parameters with default values show
+the default value with the standard `=` sign, e.g. `φ=0.9`. An argument that is an
 expression is shown as written: `2 * b_f → b`.
 
-Under the header come the function's docstring, as a note, and its body, worked through
-with the values of this call. The calling line follows, with the function's result.
+After the header, the docstring of the function is shown (as a paragraph) and then the 
+function implementation (body). The calling line follows, with the function's result.
 
 A final `return M_r` isn't shown, because the line above it already shows `M_r`. A
 `return` of an expression (`return a * b`) is shown with its value.
 
 ## How deep to go
 
-A dive shows one level: the functions the marked line calls. To go further, mark the
-lines inside a function that call other functions. The comments are part of the
+A dive goes down one level only for the function calls on the marked line. To go further, mark the
+lines _inside_ a function that call other functions. The comments are part of the
 function, so a library of calculation functions can carry its own `--dive` comments,
 and every calculation that dives into them shows the same depth:
 
@@ -53,10 +53,10 @@ def flexural_resistance(Z, F_y, phi=0.9):
 M_r = flexural_resistance(1210e3, 350)  # hc: --dive
 ```
 
-## Which calls
+## When there are multiple function calls on a line
 
-`--dive` opens every call on the line to a function written in Python. To open only
-some of them, name them: `# hc: --dive flexural_resistance`.
+`--dive` opens every call on the line to a function written in Python. To dive into functions
+selectively, you can pass the name(s) of the functions on that line you want to dive into: `# hc: --dive flexural_resistance`.
 
 Some calls have no Python code to show, so they are skipped:
 
