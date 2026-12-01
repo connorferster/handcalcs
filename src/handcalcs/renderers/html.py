@@ -407,7 +407,9 @@ class HTMLRenderer(BaseRenderer):
                 # A dive without its header: the body still indented.
                 if not inner:
                     return []
-                return [f'<div class="hc-block"><div class="hc-body">{inner}</div></div>']
+                return [
+                    f'<div class="hc-block"><div class="hc-body">{inner}</div></div>'
+                ]
             # A headerless (flat) block only groups consecutive lines and
             # introduces no intro line: emit its body directly, no wrapper.
             if not (isinstance(header, str) and header.strip()):
