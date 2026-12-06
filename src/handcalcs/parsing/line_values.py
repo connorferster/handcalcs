@@ -49,7 +49,8 @@ HEADER_END = {
 # ``{{ ... }}`` in a comment, and the names in it.
 JINJA_EXPRESSION = re.compile(r"{{(.*?)}}")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-# A ``# hc:`` comment command, and its flags.
+# A ``# hc:`` comment command, and its flags (searched for: an inline command may
+# follow a description).
 HC_COMMAND = re.compile(r"#+\s*hc:(.*)$")
 
 
@@ -466,7 +467,7 @@ def comment_names(source: str) -> set:
         if token.type == tokenize.COMMENT:
             for expression in JINJA_EXPRESSION.findall(token.string):
                 names.update(IDENTIFIER.findall(expression))
-            command = HC_COMMAND.match(token.string)
+            command = HC_COMMAND.search(token.string)
             if command is not None:
                 _, condition = split_condition(command.group(1).split())
                 if condition is not None:

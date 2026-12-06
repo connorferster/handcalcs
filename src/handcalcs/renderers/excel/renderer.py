@@ -331,6 +331,10 @@ def render_calc_line(renderer: ER, node, base_context: BRC) -> list[Row]:
         if node.comment.type == "inline_comment":
             comment = node.comment.content
         else:
+            # Read the description before rendering the command: the render runs
+            # the Jinja rule on it, and a plain row comment keeps its text as written.
+            if node.comment.description is not None:
+                comment = node.comment.description.content
             renderer.render(node.comment, base_context)
     context = base_context.current
     param_line = param_line or getattr(context, "param_line", False)

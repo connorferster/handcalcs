@@ -400,6 +400,8 @@ def _assignment_lines(conditional: Conditional) -> dict[str, list[CalcLine]]:
 def _first_comment(lines: list[CalcLine]) -> Optional[str]:
     for line in lines:
         comment = line.comment
+        if comment is not None and comment.type == "inline_command":
+            comment = comment.description
         if comment is not None and comment.type == "inline_comment" and comment.content:
             return comment.content
     return None

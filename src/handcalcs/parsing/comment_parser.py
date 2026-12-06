@@ -37,6 +37,32 @@ def is_comment_command(comment: str) -> bool:
     return bool(match)
 
 
+# A comment command after a description: ``Unbraced length  # hc: -f .2f``.
+TRAILING_COMMAND = re.compile(r"^(?P<description>.*?)\s*#\s*(?P<command>hc:.*)$")
+
+
+def split_trailing_command(comment: str) -> tuple[str, str | None]:
+    """
+    The description and the ``hc:`` command of an inline comment that has both,
+    ``Unbraced length  # hc: -f .2f`` (the comment without its leading ``#``):
+    ``("Unbraced length", "hc: -f .2f")``. A comment with no trailing command is
+    returned whole, with None.
+    """
+    match = TRAILING_COMMAND.match(comment)
+    if match is None or not match.group("description"):
+        return comment, None
+    return match.group("description"), match.group("command")
+
+
+def inline_command(comment: str) -> str:
+    """
+    The command of an inline comment (without its leading ``#``): the comment
+    itself, or the command after its description (see ``split_trailing_command``).
+    """
+    _, command = split_trailing_command(comment)
+    return comment if command is None else command
+
+
 def split_commands(comment: str) -> list[str]:
     """
     Splits the commands by white space.

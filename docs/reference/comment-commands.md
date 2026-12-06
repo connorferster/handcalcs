@@ -1,7 +1,9 @@
 # Comment commands
 
 A comment starting with `hc:` is a command. On its own line it applies to every following
-line; at the end of a line it applies to that line. See
+line; at the end of a line it applies to that line. At the end of a line it may follow
+a comment, `x = 1  # Unbraced length  # hc: -f .2f`: the comment is the line's comment
+(`InlineCommand.description`). See
 [the guide](../getting-started/comment-commands.md) for examples.
 
 ## Flags

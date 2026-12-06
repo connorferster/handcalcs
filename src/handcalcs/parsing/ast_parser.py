@@ -77,6 +77,7 @@ from .comment_parser import (
     parse_kwargs,
     is_markdown_heading,
     split_commands,
+    split_trailing_command,
 )
 
 ARITHMETIC_OPS = {
@@ -267,8 +268,10 @@ class AST_Parser:
         Fill ``{{ }}`` in an inline comment from the line's current values, and
         decide a conditional ``# hc: -i``/``-s`` with them.
         """
-        if self.line_values is not None and hasattr(comment, "namespace"):
-            comment.namespace = self.globals
+        if self.line_values is not None:
+            for node in (comment, getattr(comment, "description", None)):
+                if hasattr(node, "namespace"):
+                    node.namespace = self.globals
         return self._resolve_condition(comment, self.globals)
 
     def _resolve_condition(self, comment, namespace):
@@ -1363,6 +1366,12 @@ class AST_Parser:
         comment_value = node.f.get_line_comment() or ""
         if is_comment_command(comment_value):
             return InlineCommand.from_raw_comment(comment_value)
+        description, command = split_trailing_command(comment_value)
+        if command is not None:
+            # A description, then a command: ``# Unbraced length  # hc: -f .2f``.
+            inline_command = InlineCommand.from_raw_comment(command)
+            inline_command.description = InlineComment(content=description)
+            return inline_command
         elif comment_value:
             return InlineComment(content=comment_value)
         return None

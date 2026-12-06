@@ -27,7 +27,12 @@ from types import CodeType
 from typing import Optional, Union
 
 from .commands import CommentCommandError, parse_commands
-from .comment_parser import is_comment_command, parse_kwargs, split_commands
+from .comment_parser import (
+    inline_command,
+    is_comment_command,
+    parse_kwargs,
+    split_commands,
+)
 
 # The statements a dive applies to: their calls are the line's calls.
 DIVE_STATEMENTS = (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr, ast.Return)
@@ -64,13 +69,16 @@ def dive_setting(commands: Optional[dict]) -> DiveSetting:
     return names if names else True
 
 
-def comment_commands(comment: str) -> Optional[dict]:
+def comment_commands(comment: str, inline: bool = False) -> Optional[dict]:
     """
     The commands of a ``# hc:`` comment (``comment`` as tokenized, ``#``
     included), or None if it isn't one or can't be parsed (the parser reports
-    an invalid command when it reaches it).
+    an invalid command when it reaches it). An ``inline`` comment may have a
+    description before its command (``# Capacity  # hc: --dive``).
     """
     stripped = comment.lstrip("# ")
+    if inline:
+        stripped = inline_command(stripped)
     if not is_comment_command(stripped):
         return None
     try:
@@ -143,10 +151,10 @@ def dive_requests(source: str, tree: Optional[ast.Module] = None) -> dict:
     for tok in tokens:
         if tok.type != tokenize.COMMENT or "hc:" not in tok.string:
             continue
-        setting = dive_setting(comment_commands(tok.string))
+        row = tok.start[0]
+        setting = dive_setting(comment_commands(tok.string, inline=row in code_rows))
         if setting is None:
             continue
-        row = tok.start[0]
         (inline if row in code_rows else standalone)[row] = setting
     if not standalone and not inline:
         return {}

@@ -34,7 +34,7 @@ page explains what each node represents.
 | `compare` | {src}`Compare <handcalcs.parsing.inline_nodes.Compare>` | `comparison` |
 | `if_exp` | {src}`IfExp <handcalcs.parsing.inline_nodes.IfExp>` | `test`, `body`, `orelse`, `is_true` |
 | `inline_comment` | {src}`InlineComment <handcalcs.parsing.inline_nodes.InlineComment>` | `content` |
-| `inline_command` | {src}`InlineCommand <handcalcs.parsing.inline_nodes.InlineCommand>` | `content`, `commands` |
+| `inline_command` | {src}`InlineCommand <handcalcs.parsing.inline_nodes.InlineCommand>` | `content`, `commands`, `description` |
 | `comprehension` | {src}`Comprehension <handcalcs.parsing.inline_nodes.Comprehension>` | `assigns`, `iterator`, `is_async` |
 | `comprehension_chain` | {src}`ComprehensionChain <handcalcs.parsing.inline_nodes.ComprehensionChain>` | `comp_type`, `assign`, `key`, `value`, `comprehensions` |
 | `pow_op` | {src}`PowOp <handcalcs.parsing.operator_nodes.PowOp>` | `left`, `right`, `symbol` |

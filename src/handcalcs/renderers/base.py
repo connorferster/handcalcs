@@ -1749,6 +1749,10 @@ def render_inline_command(
     # argparse defaults for unset flags and must fall through to the global context.
     overrides = {k: v for k, v in node.commands.items() if v is not None}
     base_context.line_context = RenderContext.sparse(**overrides)
+    # A description before the command (``# Unbraced length  # hc: -f .2f``) is
+    # the line's comment, rendered under the command's settings.
+    if node.description is not None:
+        return renderer.render(node.description, base_context)
     return ""
 
 
