@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A `symbols` spec can hold literal text (#411). A backslash makes the next character
+  text (`a\_1b\_2`, `\$`, `\{`, `\\`), and, as in a name, `___` is a literal
+  underscore and `__` a space between words. An escaped letter is never read as Greek
+  (`\alpha` stays "alpha"). The LaTeX and Markdown renderers escape `$`, `%`, `&`, `#`,
+  braces and backslashes in a symbol. A backslash in a spec used to be shown as is. See
+  [Literal text in a spec](../customizing/symbols-and-functions.md#literal-text-in-a-spec).
+
 ## 2.2.0 (2026-12-01)
 
 - Three settings make a `# hc: --dive` quieter (#400). `dive_fold` shows an argument

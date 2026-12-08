@@ -318,19 +318,6 @@ def plain_symbol(symbol: Symbol) -> str:
 
 
 @ASCIIRenderer.register("name:sym")
-def swap_symbols(renderer: PTR, node: Name, base_context: BRC) -> HcNode:
-    """
-    Show an identifier listed in the ``symbols`` option from its spec
-    (``{"N_plRd": "N_{pl,Rd}"}`` -> ``N_pl,Rd``). Other identifiers keep their
-    underscores: plain text doesn't typeset subscripts.
-    """
-    options = identifier_options(renderer, base_context)
-    if node.identifier in options.symbols:
-        node.identifier = plain_symbol(parse_identifier(node.identifier, options))
-    return node
-
-
-@ASCIIRenderer.register("name:sym")
 def swap_greeks(renderer: PTR, node: Name, base_context: BRC) -> HcNode:
     """
     Swap the Greek names in a Name's identifier for the letters: each
@@ -340,14 +327,31 @@ def swap_greeks(renderer: PTR, node: Name, base_context: BRC) -> HcNode:
     as a space (``Delta__H`` -> ``Δ H``).
 
     Registered as a 'sym' rule on the Name node: the identifier is only shown in
-    symbolic mode (numeric mode renders the Name's value instead).
+    symbolic mode (numeric mode renders the Name's value instead). A name in the
+    ``symbols`` option is left to ``swap_symbols``, which runs after it: its
+    spec already says where the Greek letters are (an escaped ``\\alpha`` stays
+    text).
     """
-    identifier = greek_identifier(
-        node.identifier, identifier_options(renderer, base_context).greek_prefixes
-    )
+    options = identifier_options(renderer, base_context)
+    if node.identifier in options.symbols:
+        return node
+    identifier = greek_identifier(node.identifier, options.greek_prefixes)
     # Spaces for double underscores; a triple underscore is left as it is.
     words = identifier.split("___")
     node.identifier = "___".join(word.replace("__", " ") for word in words)
+    return node
+
+
+@ASCIIRenderer.register("name:sym")
+def swap_symbols(renderer: PTR, node: Name, base_context: BRC) -> HcNode:
+    """
+    Show an identifier listed in the ``symbols`` option from its spec
+    (``{"N_plRd": "N_{pl,Rd}"}`` -> ``N_pl,Rd``). Other identifiers keep their
+    underscores: plain text doesn't typeset subscripts.
+    """
+    options = identifier_options(renderer, base_context)
+    if node.identifier in options.symbols:
+        node.identifier = plain_symbol(parse_identifier(node.identifier, options))
     return node
 
 
