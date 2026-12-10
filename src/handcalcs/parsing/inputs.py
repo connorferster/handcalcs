@@ -175,7 +175,16 @@ class InputBinding:
             ratio = in_registry_of(units, value) / units
         except Exception:
             return value
-        if not is_number(ratio) and getattr(ratio, "dimensionless", None) is False:
+        # The input converts only if the ratio is known to be dimensionless: a
+        # plain number (forallpeople returns one for a dimensionless result) or a
+        # pint quantity that says so. Anything else, e.g. a forallpeople quantity,
+        # has other dimensions than the line's units.
+        if isinstance(ratio, bool) or not (
+            isinstance(ratio, numbers.Real)
+            or getattr(ratio, "dimensionless", None) is True
+        ):
+            if hasattr(ratio, "shape") and not hasattr(ratio, "dimensionless"):
+                return value  # e.g. an array of quantities
             raise ValueError(
                 f"The input '{name}' ({value}) cannot be converted to the units of "
                 f"line {self.object_bindings[name].value.lineno} ({units})."
@@ -183,7 +192,7 @@ class InputBinding:
         try:
             number = float(ratio)
         except (TypeError, ValueError):
-            return value  # e.g. an array of quantities
+            return value  # e.g. a pint quantity holding an array
         number = float(f"{number:.15g}")  # without floating-point noise
         source_number = ast.literal_eval(self.object_bindings[name].magnitude)
         if isinstance(source_number, int) and number.is_integer():

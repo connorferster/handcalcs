@@ -337,6 +337,51 @@ def test_quantity_in_incompatible_units_raises():
         HandCalcs(ASCIIRenderer())(BEAM, inputs={"w": 6 * ureg.m})
 
 
+FAP_SOURCE = """\
+import forallpeople as si
+si.environment("structural", top_level=False)
+m = si.m
+L = 6 * m
+A = L**2
+"""
+
+
+@pytest.fixture
+def si():
+    import forallpeople
+
+    forallpeople.environment("structural", top_level=False)
+    return forallpeople
+
+
+@pytest.mark.parametrize(
+    "make, expected",
+    [
+        (lambda si: 8 * si.m, "L = 8 * m"),
+        (lambda si: 8000 * si.mm, "L = 8 * m"),
+    ],
+)
+def test_forallpeople_quantity_converted_to_the_line_units(si, make, expected):
+    assert bound_source(FAP_SOURCE, {"L": make(si)}) == FAP_SOURCE.replace(
+        "L = 6 * m", expected
+    )
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda si: 8 * si.kg,
+        lambda si: 8 * si.s,
+        lambda si: 8 * si.kN,
+        lambda si: 0.5 * si.kN / si.m,
+    ],
+)
+def test_forallpeople_quantity_in_incompatible_units_raises(si, make):
+    # Issue #413: the magnitude was taken and given the line's units.
+    with pytest.raises(ValueError, match="cannot be converted to the units of line 4"):
+        HandCalcs(ASCIIRenderer())(FAP_SOURCE, inputs={"L": make(si)})
+
+
 def test_numbers_of_other_types_are_written_as_numbers():
     # e.g. numpy.float64, or a value from a pandas row
     assert bind_inputs("a = 1\nb = 2\n", {"a": Fraction(1, 2), "b": True}) == (
