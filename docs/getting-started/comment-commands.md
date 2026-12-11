@@ -40,7 +40,8 @@ Flags can be combined: `# hc: -m -f .2f`.
 Where you put a command decides how long it lasts:
 
 - **At the end of a line** (`x = a / b  # hc: -f .2f`), it applies to that line only.
-  A line can carry a command *or* a normal comment, not both.
+  To give the line a comment as well, write the comment first and the command after
+  it: `x = a / b  # Utilization  # hc: -f .2f`.
 - **On its own line** (`# hc: -f .2f`), it applies to **every following line** until
   another command changes it. The exceptions are `-b`, which inserts space once, and
   `-g`, which applies to the grid directly below it.

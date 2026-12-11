@@ -82,7 +82,7 @@ Defined in {src}`handcalcs.parsing.nodes`, {src}`handcalcs.parsing.inline_nodes`
 | `comprehension_chain` | `ComprehensionChain` | `comp_type` (`list`, `set`, `dict`, `generator`), `assign`, `key`, `value`, `comprehensions` |
 | `comprehension` | `Comprehension` | `assigns`, `iterator`, `is_async` |
 | `inline_comment` | `InlineComment` | `content` |
-| `inline_command` | `InlineCommand` | `content`, `commands` |
+| `inline_command` | `InlineCommand` | `content`, `commands`, `description` (the `InlineComment` written before the command, or `None`) |
 | `no_value` | `NoValue` | (none) |
 
 ### Operators

@@ -36,7 +36,12 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Callable, Iterable, Mapping, Optional
 
-from .comment_parser import is_comment_command, parse_kwargs, split_commands
+from .comment_parser import (
+    inline_command,
+    is_comment_command,
+    parse_kwargs,
+    split_commands,
+)
 from .commands import CommentCommandError, parse_commands
 from .inputs import apply_edits
 
@@ -271,9 +276,14 @@ class Marks:
         return setting
 
 
-def sympy_setting(comment: str) -> Optional[bool]:
-    """The ``sympy`` setting of a ``# hc:`` comment, or None if it has none."""
+def sympy_setting(comment: str, inline: bool = False) -> Optional[bool]:
+    """
+    The ``sympy`` setting of a ``# hc:`` comment, or None if it has none. An
+    ``inline`` comment may have a description before its command.
+    """
     stripped = comment.lstrip("# ")
+    if inline:
+        stripped = inline_command(stripped)
     if not is_comment_command(stripped):
         return None
     try:
@@ -298,11 +308,12 @@ def find_marks(source: str) -> Marks:
     for token in tokens:
         if token.type != tokenize.COMMENT:
             continue
-        setting = sympy_setting(token.string)
+        line, column = token.start
+        inline = bool(lines[line - 1][:column].strip())
+        setting = sympy_setting(token.string, inline=inline)
         if setting is None:
             continue
-        line, column = token.start
-        if lines[line - 1][:column].strip():
+        if inline:
             if setting:
                 marks.inline.add(line)
         else:

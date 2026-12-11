@@ -88,6 +88,9 @@ class InlineCommand(HcInlineNode):
     content: str
     commands: dict = field(default_factory=dict)
     type: str = "inline_command"
+    # The comment written before the command, ``# Unbraced length  # hc: -f .2f``,
+    # shown as the line's comment; None for a comment that is only a command.
+    description: Optional[InlineComment] = None
 
     @classmethod
     def from_raw_comment(cls, comment: str):

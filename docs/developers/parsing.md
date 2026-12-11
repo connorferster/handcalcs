@@ -85,7 +85,10 @@ nodes of its body.
 ({src}`parse_kwargs <handcalcs.parsing.comment_parser.parse_kwargs>`, which `exec`s it);
 if that fails with a `SyntaxError` or `NameError`, they parse it as flags with the
 {src}`argparse parser <handcalcs.parsing.commands>`. Either way the result is a dict
-stored on `commands`.
+stored on `commands`. An inline comment with a description before the command
+(`# Unbraced length  # hc: -f .2f`) is split by
+{src}`split_trailing_command <handcalcs.parsing.comment_parser.split_trailing_command>`,
+and the description is stored on `InlineCommand.description` as an `InlineComment`.
 
 ## Post-parse passes
 

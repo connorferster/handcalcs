@@ -82,6 +82,12 @@ FEATURE_CASES: tuple[FeatureCase, ...] = (
     # --- Flags ---
     _case("format-code", "apple = 1 / 3  # hc: -f .2f\n", "apple"),
     _case(
+        "comment-and-command",
+        "# hc: -i\napple = 1\nberry = 2  # lemon note  # hc: -s\ncherry = 3\n",
+        "berry lemon",
+        "apple cherry",
+    ),
+    _case(
         "format-code-region",
         "# hc: -f .3e\napple = 1 / 3\nberry = apple * 2\n",
         "apple berry",

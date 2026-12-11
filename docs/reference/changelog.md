@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A line can have a comment and a comment command (#401): write the comment first and
+  the command after it, `L = 6000  # Unbraced length  # hc: -f .2f`. The comment is
+  shown as the line's comment and the command applies to the line. Before, the
+  command was shown as part of the comment and not applied.
+
 ## 2.2.0 (2026-12-01)
 
 - Three settings make a `# hc: --dive` quieter (#400). `dive_fold` shows an argument
