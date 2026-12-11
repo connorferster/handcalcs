@@ -493,9 +493,27 @@ MATH_NAMESPACES = ("math", "cmath", "numpy", "np", "scipy.constants")
 MATH_CONSTANTS = {"inf": "\\infty", "nan": "\\mathrm{NaN}"}
 
 
+# Characters a symbol's text can hold (a ``\\$`` or ``___`` in a ``symbols``
+# spec) that are special in math mode.
+LATEX_MATH_CHARS = {
+    "\\": "\\backslash{}",
+    "_": "\\_",
+    "$": "\\$",
+    "%": "\\%",
+    "&": "\\&",
+    "#": "\\#",
+    "{": "\\{",
+    "}": "\\}",
+    "~": "\\text{\\textasciitilde}",
+    "^": "\\text{\\textasciicircum}",
+    "'": "\\text{'}",
+    " ": "\\ ",
+}
+
+
 def latex_word(text: str) -> str:
     """One character in math italic; a longer word (not a number) upright."""
-    typeset = text.replace("_", "\\_").replace(" ", "\\ ")
+    typeset = "".join(LATEX_MATH_CHARS.get(char, char) for char in text)
     if len(text) > 1 and not text.removeprefix("-").isdigit():
         return f"\\mathrm{{{typeset}}}"
     return typeset
