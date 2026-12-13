@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0 (2026-12-13)
 
 - A `symbols` spec can hold literal text (#411). A backslash makes the next character
   text (`a\_1b\_2`, `\$`, `\{`, `\\`), and, as in a name, `___` is a literal
@@ -8,6 +8,8 @@
   (`\alpha` stays "alpha"). The LaTeX and Markdown renderers escape `$`, `%`, `&`, `#`,
   braces and backslashes in a symbol. A backslash in a spec used to be shown as is. See
   [Literal text in a spec](../customizing/symbols-and-functions.md#literal-text-in-a-spec).
+- `inputs=` rejects a forallpeople quantity of the wrong dimension for its line, as it
+  already did for pint (#413). Its displayed number used to be given the line's units.
 
 ## 2.2.0 (2026-12-01)
 
