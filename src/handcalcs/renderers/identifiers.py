@@ -343,6 +343,27 @@ class SpecError(ValueError):
 
 _SPEC_STOPS = "_^,{}()"
 
+# An escaped character (``\$``, ``\_``, ``___``) is held as a private-use
+# character while the spec is parsed, so no rule (a stop, a word break, a
+# prime, a Greek name) applies to it, and is restored in the word's text.
+_ESCAPE_BASE = 0xF0000
+
+
+def _hold(char: str) -> str:
+    code = ord(char)
+    return chr(_ESCAPE_BASE + code) if code < 0xFFFE else char
+
+
+def _release(text: str) -> str:
+    return "".join(
+        chr(ord(char) - _ESCAPE_BASE) if ord(char) >= _ESCAPE_BASE else char
+        for char in text
+    )
+
+
+def _spec_word(text: str, prefixes: bool) -> Pieces:
+    return [(is_greek, _release(piece)) for is_greek, piece in _word(text, prefixes)]
+
 
 def parse_spec(spec: str, greek_prefixes: bool = True) -> Symbol:
     """
@@ -357,7 +378,12 @@ def parse_spec(spec: str, greek_prefixes: bool = True) -> Symbol:
     - ``hat(x)``, ``bar(x)``, ``dot(V)``, ``ddot(x)`` put an accent over a base
       (``bar(x)_{m}``: the subscript stays outside);
     - Greek letters as names or Unicode, as in identifiers (``Delta H``,
-      ``ΔH``, ``sigma_{max}``).
+      ``ΔH``, ``sigma_{max}``);
+    - as in identifiers, ``___`` is a literal underscore and ``__`` a space
+      between words (``a___1b___2`` -> the text a_1b_2);
+    - a backslash makes the next character literal text: ``a\\_1b\\_2``,
+      ``\\$``, ``\\{``, ``\\\\`` (a backslash); a backslash and a space is a space
+      within a word.
     """
     parser = _SpecParser(spec, greek_prefixes)
     symbol = parser.symbol()
@@ -382,10 +408,30 @@ class _SpecParser:
         return self.spec[self.pos] if self.pos < len(self.spec) else ""
 
     def read(self, stops: str) -> str:
-        start = self.pos
-        while self.pos < len(self.spec) and self.spec[self.pos] not in stops:
-            self.pos += 1
-        return self.spec[start : self.pos]
+        """
+        Text up to the next character in ``stops``. Escaped characters are
+        held (see ``_hold``); ``___`` is a held underscore and ``__`` a space.
+        """
+        spec, text = self.spec, []
+        while self.pos < len(spec):
+            char = spec[self.pos]
+            if char == "\\":
+                if self.pos + 1 == len(spec):
+                    self.fail("nothing to escape after '\\'")
+                text.append(_hold(spec[self.pos + 1]))
+                self.pos += 2
+            elif spec.startswith("___", self.pos):
+                text.append(_hold("_"))
+                self.pos += 3
+            elif spec.startswith("__", self.pos):
+                text.append(" ")
+                self.pos += 2
+            elif char in stops:
+                break
+            else:
+                text.append(char)
+                self.pos += 1
+        return "".join(text)
 
     def symbol(self) -> Symbol:
         base = self.read(_SPEC_STOPS).strip()
@@ -396,7 +442,9 @@ class _SpecParser:
             base = base.rstrip("'").strip()
             if not base:
                 self.fail("expected a symbol")
-            words = [_word(word, self.prefixes) for word in base.split()]
+            words = [
+                _spec_word(word, self.prefixes) for word in base.split(" ") if word
+            ]
             symbol = Symbol(words=words, primes=primes)
         while self.peek() in ("_", "^") and self.peek():
             target = symbol.subscripts if self.peek() == "_" else symbol.superscripts
@@ -424,7 +472,10 @@ class _SpecParser:
             atom = self.read(_SPEC_STOPS + " ")
             if not atom:
                 self.fail("expected a subscript or superscript")
-            return [Symbol(words=[_word(atom, self.prefixes)])]
+            words = [
+                _spec_word(word, self.prefixes) for word in atom.split(" ") if word
+            ]
+            return [Symbol(words=words)]
         self.pos += 1
         items = [self.symbol()]
         while self.peek() == ",":

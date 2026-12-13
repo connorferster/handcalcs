@@ -23,6 +23,24 @@ N_plRd = 1250
 V_flow = 2.5
 ```
 
+### Literal text in a spec
+
+In a spec, `_`, `^`, `,`, braces and parentheses are syntax. To show one as text, put a
+backslash before it. As in a name, `___` is a literal underscore and `__` a space
+between words:
+
+```{hc-example}
+# hc: symbols = {"ab": "a\\_1b\\_2", "cd": "c___1d___2", "cost": "\\$_{max}"}
+ab = 1
+cd = 2
+cost = 3
+```
+
+A backslash makes any character text: `\\` is a backslash, `\ ` a space within a word,
+and `\alpha` the word "alpha", not α. In a `# hc:` comment or a Python string, the
+backslash itself needs escaping (`"a\\_1"`), or use a raw string (`r"a\_1"`) with
+`set_option`.
+
 ## Subscript style and Greek prefixes
 
 Two render-context fields change how every renderer reads names: `subscripts`

@@ -273,3 +273,110 @@ def test_accent_spec_keeps_subscripts_outside():
 def test_accent_spec_errors(spec):
     with pytest.raises(SpecError):
         parse_spec(spec)
+
+
+# --- literal text in specs: backslash escapes and ___ / __ (#411) -------------
+
+
+@pytest.mark.parametrize(
+    "spec, words",
+    [
+        ("a\\_1b\\_2", ["a_1b_2"]),
+        ("a___1b___2", ["a_1b_2"]),
+        ("a__b", ["a", "b"]),
+        ("a\\ b", ["a b"]),
+        ("\\$", ["$"]),
+        ("C\\{1\\}", ["C{1}"]),
+        ("a\\\\b", ["a\\b"]),
+        ("x\\^2", ["x^2"]),
+        ("f\\,g", ["f,g"]),
+        ("h\\(x\\)", ["h(x)"]),
+    ],
+)
+def test_spec_literal_text(spec, words):
+    symbol = parse_spec(spec)
+    assert symbol.words == text(*words)
+    assert symbol.is_plain
+
+
+def test_spec_escape_inside_subscripts():
+    symbol = parse_spec("\\$_{a\\_b, c___d, e__f}")
+    assert symbol.words == text("$")
+    assert [sub.words for sub in symbol.subscripts] == [
+        text("a_b"),
+        text("c_d"),
+        text("e", "f"),
+    ]
+
+
+def test_spec_escaped_letters_are_not_greek():
+    assert parse_spec("\\alpha").words == text("alpha")
+    assert parse_spec("alpha").words == [[(True, "alpha")]]
+    assert parse_spec("\\Delta H").words == [[(False, "Delta")], [(False, "H")]]
+
+
+def test_spec_escaped_prime_and_accent_are_text():
+    symbol = parse_spec("f\\'")
+    assert symbol.primes == 0
+    assert symbol.words == text("f'")
+    symbol = parse_spec("dot\\(V\\)")
+    assert symbol.accents == []
+    assert symbol.words == text("dot(V)")
+
+
+@pytest.mark.parametrize("spec", ["a\\", "x_{a\\}", "x_\\"])
+def test_spec_escape_errors(spec):
+    with pytest.raises(SpecError):
+        parse_spec(spec)
+
+
+ESCAPE_SPECS = {
+    "ab": "a\\_1b\\_2",
+    "cd": "a___1b___2",
+    "cost": "\\$_{max}",
+    "br": "C\\{1\\}_{a\\&b}",
+    "al": "\\alpha",
+}
+# spec key: (plain text, LaTeX and Markdown, HTML, Excel display)
+ESCAPE_TABLE = {
+    "ab": ("a_1b_2", "\\mathrm{a\\_1b\\_2}", "a_1b_2", "a_1b_2"),
+    "cd": ("a_1b_2", "\\mathrm{a\\_1b\\_2}", "a_1b_2", "a_1b_2"),
+    "cost": (
+        "$_max",
+        "\\$_{\\mathrm{max}}",
+        "$</var><sub>max</sub>",
+        "$<sub>max</sub>",
+    ),
+    "br": (
+        "C{1}_a&b",
+        "\\mathrm{C\\{1\\}}_{\\mathrm{a\\&b}}",
+        "C{1}</var><sub>a&amp;b</sub>",
+        "C{1}<sub>a&amp;b</sub>",
+    ),
+    "al": ("alpha", "\\mathrm{alpha}", "alpha", "alpha"),
+}
+
+
+@pytest.mark.parametrize("renderer_class, column, pattern", RENDERERS)
+@pytest.mark.parametrize("identifier", ESCAPE_TABLE)
+def test_escaped_symbols_every_renderer(renderer_class, column, pattern, identifier):
+    source = f"# hc: symbols = {ESCAPE_SPECS!r}\n{identifier} = 2\n"
+    out = render(renderer_class(), source)
+    expected = ESCAPE_TABLE[identifier][column]
+    if renderer_class is HTMLRenderer:
+        expected = "<var>" + expected + ("" if "</var>" in expected else "</var>")
+    assert pattern.format(expected) in out
+
+
+@pytest.mark.parametrize("identifier", ESCAPE_TABLE)
+def test_escaped_symbols_excel(identifier):
+    options = IdentifierOptions(symbols=ESCAPE_SPECS)
+    assert symbolic_identifier(identifier, options) == ESCAPE_TABLE[identifier][3]
+
+
+def test_latex_word_escapes_math_specials():
+    from handcalcs.renderers.latex import latex_word
+
+    assert latex_word("%") == "\\%"
+    assert latex_word("a#b") == "\\mathrm{a\\#b}"
+    assert latex_word("~") == "\\text{\\textasciitilde}"
