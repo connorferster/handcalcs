@@ -131,6 +131,11 @@ class WordRenderer(BaseRenderer):
     def leading_sign(self, rendered: str) -> bool:
         return omml.plain_text(rendered).lstrip().startswith(("-", "+", "−"))
 
+    def scientific(self, rendered: str) -> bool:
+        """A value typeset as × 10ⁿ (or 10ⁿ alone) is a superscript of 10."""
+        text = omml.plain_text(rendered).lstrip("−-+ ")
+        return "<m:sSup>" in rendered and (text.startswith("10") or "×" in text)
+
     def same_column(self, column: str, other: str) -> bool:
         """Columns read the same, whatever their run styles (a name is set
         upright as maths, a value as normal text)."""

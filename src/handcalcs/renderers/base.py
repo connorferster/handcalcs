@@ -819,6 +819,15 @@ class BaseRenderer:
         """
         return rendered.lstrip().startswith(("-", "+"))
 
+    def scientific(self, rendered: str) -> bool:
+        """
+        True if a rendered value is in scientific notation (``2.4e+03``), so a
+        power of it is bracketed: ``(2.4e+03)⁴``, not ``2.4e+03⁴``. Renderers
+        that typeset the exponent (LaTeX's ``2.4 \\times 10^{3}``, Word's
+        × 10ⁿ) override this to recognise their own.
+        """
+        return SCIENTIFIC_TEXT.search(rendered) is not None
+
     def join_quantity(
         self, magnitude: Any, units: Any, base_context: BaseRenderContext
     ) -> Any:
@@ -961,6 +970,19 @@ def is_quantity(value) -> bool:
     return pint_default_format(value) is not None or callable(
         getattr(value, "_repr_latex_", None)
     )
+
+
+# A number written in scientific notation, as Python formats it (2.4e+03).
+SCIENTIFIC_TEXT = re.compile(r"\d[eE][-+]?\d")
+
+
+def scientific_power_base(renderer: "BaseRenderer", node, rendered_base: str) -> bool:
+    """
+    True if the base of a power is a single value (a name, an attribute or a
+    literal) shown in scientific notation, which must be bracketed:
+    ``(2.4 × 10³)⁴``, not ``2.4 × 10³⁴`` (in LaTeX, ``10^{3}^{4}`` is an error).
+    """
+    return isinstance(node.left, (Name, Attribute, Constant)) and renderer.scientific(rendered_base)
 
 
 def quantity_power_base(node, base_context: BaseRenderContext) -> bool:
@@ -2499,6 +2521,7 @@ def infix_binop(
         and (
             renderer.leading_sign(render_left)
             or quantity_power_base(node, base_context)
+            or scientific_power_base(renderer, node, render_left)
         )
     ):
         left_portion = f"{lpar}{render_left.replace(CONTINUATION_MARK, _)}{rpar}"

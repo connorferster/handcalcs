@@ -50,6 +50,7 @@ from handcalcs.renderers.base import (
     literal_text,
     quantity_power_base,
     receiver_needs_parens,
+    scientific_power_base,
     render_condition,
     render_params_block as base_render_params_block,
     dive_call,
@@ -529,6 +530,7 @@ def render_pow_op(renderer: WR, node: PowOp, base_context: BRC) -> str:
         base_pre <= OP_PRECEDENCE[PowOp]
         or renderer.leading_sign(base)
         or quantity_power_base(node, base_context)
+        or scientific_power_base(renderer, node, base)
     ):
         base = omml.delim(base)
     return omml.sup(base, exponent)

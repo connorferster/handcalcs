@@ -20,6 +20,7 @@ from handcalcs.renderers.base import (
     math_call_name,
     postfix_factorial,
     quantity_power_base,
+    scientific_power_base,
     OP_PRECEDENCE,
     operand_precedence,
     dive_call,
@@ -797,6 +798,7 @@ def render_pow_op(renderer: HTMLR, node: PowOp, base_context: BRC) -> str:
         operand_precedence(node.left, base_context) <= OP_PRECEDENCE[PowOp]
         or renderer.leading_sign(base)
         or quantity_power_base(node, base_context)
+        or scientific_power_base(renderer, node, base)
     ):
         base = f"{context.lpar}{base}{context.rpar}"
     renderer.exponent_depth += 1
