@@ -26,6 +26,7 @@ from handcalcs.renderers.base import (
     math_call_name,
     postfix_factorial,
     receiver_needs_parens,
+    scientific_power_base,
     render_receiver,
     render_symbolic,
     render_params_block as base_render_params_block,
@@ -835,6 +836,11 @@ class LatexRenderer(BaseRenderer):
             return []
         return [f"{self.paragraph(joined)}\n\n"]
 
+    def scientific(self, rendered: str) -> bool:
+        """A value typeset as ``2.4 \\times 10^{3}`` (or ``10^{3}`` alone)."""
+        text = rendered.lstrip("-+ ")
+        return "\\times 10^{" in text or text.startswith("10^{")
+
     def join_quantity(self, magnitude: str, units: str, base_context: BRC) -> str:
         """A quantity of an array, its units set apart as a scalar's are."""
         return f"{magnitude}\\ {units}"
@@ -1334,7 +1340,11 @@ def render_pow_op(renderer: LR, node: PowOp, base_context: BRC) -> str:
     # not bracketed twice.
     own_brackets = base.startswith("\\left(") and base.endswith("\\right)")
     if base_pre <= OP_PRECEDENCE[PowOp] or (
-        quantity_power_base(node, base_context) and not own_brackets
+        (
+            quantity_power_base(node, base_context)
+            or scientific_power_base(renderer, node, base)
+        )
+        and not own_brackets
     ):
         base = f"{context.lpar}{base}{context.rpar}"
     else:
