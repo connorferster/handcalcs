@@ -982,7 +982,9 @@ def scientific_power_base(renderer: "BaseRenderer", node, rendered_base: str) ->
     literal) shown in scientific notation, which must be bracketed:
     ``(2.4 × 10³)⁴``, not ``2.4 × 10³⁴`` (in LaTeX, ``10^{3}^{4}`` is an error).
     """
-    return isinstance(node.left, (Name, Attribute, Constant)) and renderer.scientific(rendered_base)
+    return isinstance(node.left, (Name, Attribute, Constant)) and renderer.scientific(
+        rendered_base
+    )
 
 
 def quantity_power_base(node, base_context: BaseRenderContext) -> bool:

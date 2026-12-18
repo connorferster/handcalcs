@@ -1340,7 +1340,10 @@ def render_pow_op(renderer: LR, node: PowOp, base_context: BRC) -> str:
     # not bracketed twice.
     own_brackets = base.startswith("\\left(") and base.endswith("\\right)")
     if base_pre <= OP_PRECEDENCE[PowOp] or (
-        (quantity_power_base(node, base_context) or scientific_power_base(renderer, node, base))
+        (
+            quantity_power_base(node, base_context)
+            or scientific_power_base(renderer, node, base)
+        )
         and not own_brackets
     ):
         base = f"{context.lpar}{base}{context.rpar}"
