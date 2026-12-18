@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1 (2026-12-18)
+
+- A power whose base is shown in scientific notation is bracketed (#417). With a format
+  like `# hc: -f .3g`, `l ** 4` with `l = 2400` rendered as `2.4 \times 10^{3}^{4}`, a TeX
+  double exponent that MathJax rejects, failing the whole cell. It is now
+  `\left(2.4 \times 10^{3}\right)^{4}`, as a quantity base is already bracketed. HTML and
+  ASCII showed `2.4e+03⁴` and now show `(2.4e+03)⁴`; Word brackets the base too.
+
 ## 2.3.0 (2026-12-13)
 
 - A `symbols` spec can hold literal text (#411). A backslash makes the next character
