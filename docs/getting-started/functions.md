@@ -83,6 +83,24 @@ V_r = shear_resistance(A_w, F_y)
 # hc: dive = False
 ```
 
+## Dive on a condition
+
+`--dive` may end with a condition, a Python expression, as `-i` and `-s` may. The
+functions are opened when it is true and the line is shown on its own when it is false:
+
+```python
+M_r = flexural_resistance(Z_x, F_y)  # hc: --dive M_f > 0.9 * M_r
+```
+
+At the end of a line the condition is checked after the line ran, so it can use the
+line's own result, as here. On its own line it is checked with the values at that point,
+and decides whether the lines after it dive. With function names, the condition comes
+after them: `# hc: --dive flexural_resistance M_f > 0`.
+
+Words that are all names are read as function names. So `--dive ok` opens a function
+named `ok` and does not test `ok`. To dive when a variable is true, compare it:
+`--dive ok == True`.
+
 Commands inside a function's body apply inside it only. A `# hc: -f .1f` in the body
 formats the body's lines, and the lines after the call keep the format they had. A
 line hidden with `-i` hides its dive too.

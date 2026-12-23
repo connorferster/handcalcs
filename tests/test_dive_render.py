@@ -282,3 +282,96 @@ def test_function_names_are_whole_in_the_excel_symbol_column():
     sheet = openpyxl.load_workbook(io.BytesIO(workbook.to_bytes())).active
     assert sheet.cell(row=sheet.max_row, column=3).value == "area(1, 2)"
     assert rows[-1][2] == "=area.A"
+
+
+# --- A conditional dive: ``# hc: --dive <condition>`` ------------------------------
+
+
+@pytest.mark.parametrize(
+    "comment, dives",
+    [
+        ("--dive A > 1000", True),
+        ("--dive A > 2000", False),
+        ("-d not A > 2000", True),
+        ("--dive area A > 1000", True),
+        ("--dive area A > 2000", False),
+        ("-f .1f --dive A > 2000", False),
+    ],
+)
+def test_an_inline_condition_is_decided_after_its_line(comment, dives):
+    # 'A' is the line's own result: the condition sees the values after it ran.
+    out = ascii(f"b_f = 150\nA = area(b_f, h=10)  # hc: {comment}\n")
+    assert ("Calculating area" in out) == dives
+    assert "A = area(b_f, h=10)" in out
+
+
+def test_a_false_condition_with_names_is_not_reported():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ascii("A = area(1, h=10)  # hc: --dive area A > 100\n")
+
+
+def test_a_standalone_condition_is_decided_where_it_stands():
+    out = ascii(
+        """
+        b_f = 150
+        # hc: --dive b_f > 200
+        A_1 = area(b_f, 1)
+        b_f = 250
+        A_2 = area(b_f, 2)
+        # hc: --dive b_f > 200
+        A_3 = area(b_f, 3)
+        A_4 = area(b_f, 4)
+        # hc: dive = False
+        A_5 = area(b_f, 5)
+        """
+    )
+    assert "Calculating area(b_f → b, 1 → h)" not in out
+    assert "Calculating area(b_f → b, 2 → h)" not in out
+    assert "Calculating area(b_f → b, 3 → h)" in out
+    assert "Calculating area(b_f → b, 4 → h)" in out
+    assert "Calculating area(b_f → b, 5 → h)" not in out
+
+
+def test_an_inline_dive_wins_over_a_standalone_condition():
+    out = ascii(
+        """
+        b_f = 150
+        # hc: --dive b_f > 200
+        A_1 = area(b_f, 1)  # hc: --dive
+        A_2 = area(b_f, 2)
+        """
+    )
+    assert "Calculating area(b_f → b, 1 → h)" in out
+    assert "Calculating area(b_f → b, 2 → h)" not in out
+
+
+def test_a_condition_in_a_loop():
+    out = ascii(
+        """
+        b_f = 150
+        for h in [5, 10]:
+            A = area(b_f, h)  # hc: --dive h > 7
+        """
+    )
+    assert "Calculating area(b_f → b, h → h)" in out
+
+
+def test_a_condition_that_fails_names_itself():
+    from handcalcs.parsing.commands import CommentCommandError
+
+    with pytest.raises(CommentCommandError, match="'nope > 1'"):
+        ascii("A = area(1, h=10)  # hc: --dive nope > 1\n")
+
+
+@handcalc(ASCIIRenderer())
+def decorated_on_a_condition(b):
+    from tests.dive_functions import area
+
+    A = area(b, 5)  # hc: --dive b > 100
+    return A
+
+
+def test_a_condition_in_a_decorated_function():
+    assert "Calculating area" not in decorated_on_a_condition(2)[1]
+    assert "Calculating area" in decorated_on_a_condition(200)[1]

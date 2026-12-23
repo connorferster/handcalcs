@@ -21,6 +21,9 @@ EXCEL_INCOMPATIBLE = {
     "dive-fold",
     "dive-no-header",
     "dive-dedent",
+    "dive-condition-inline",
+    "dive-condition-false",
+    "dive-condition-standalone",
 }
 
 

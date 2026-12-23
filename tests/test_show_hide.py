@@ -315,3 +315,40 @@ def test_hidden_by_default_in_a_decorator_render_context():
         return c
 
     assert calc(1) == (3, "c = b + 1 = 2 + 1 = 3\n")
+
+
+# --- A conditional dive (``# hc: --dive M_f > 0``) --------------------------------
+
+
+@pytest.mark.parametrize(
+    "comment, expected",
+    [
+        ("--dive", {"dive": []}),
+        ("--dive f g", {"dive": ["f", "g"]}),
+        # A lone name is a function to dive into, never a condition.
+        ("--dive ok", {"dive": ["ok"]}),
+        ("--dive M_f > 0", {"dive": [], "dive_condition": "M_f > 0"}),
+        ("-d not ok", {"dive": [], "dive_condition": "not ok"}),
+        ("--dive beam.long", {"dive": [], "dive_condition": "beam.long"}),
+        ("--dive phi<1", {"dive": [], "dive_condition": "phi<1"}),
+        (
+            "--dive capacity M_f > 0",
+            {"dive": ["capacity"], "dive_condition": "M_f > 0"},
+        ),
+        ("--dive f g a and b", {"dive": ["f", "g"], "dive_condition": "a and b"}),
+        (
+            "-f .2f --dive M_f > -5",
+            {"format_code": ".2f", "dive": [], "dive_condition": "M_f > -5"},
+        ),
+        # A flag after the names: no condition.
+        ("--dive f -f .2f", {"dive": ["f"], "format_code": ".2f"}),
+    ],
+)
+def test_dive_condition_is_kept(comment, expected):
+    assert flags(comment) == expected
+
+
+@pytest.mark.parametrize("value, dive", [(True, ["f"]), (False, False)])
+def test_resolve_dive_condition(value, dive):
+    resolved = resolve_condition(flags("--dive f x > 1"), lambda condition: value)
+    assert resolved == {"dive": dive}

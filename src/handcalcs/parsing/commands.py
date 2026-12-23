@@ -1,4 +1,5 @@
 import argparse
+import keyword
 import re
 
 
@@ -67,7 +68,8 @@ command_parser.add_argument("-c", "--param-cols", "--param_cols", type=int)
 command_parser.add_argument("--mode", nargs="+", action=JoinWords)
 # Render the bodies of the functions called on this line (inline) or on the lines
 # that follow (standalone; ``# hc: dive = False`` ends it), before the line. With
-# names (``--dive capacity``), only those functions. See parsing/dive.py.
+# names (``--dive capacity``), only those functions; it may end with a condition
+# (``--dive M_f > 0``, see ``dive_tail``). See parsing/dive.py.
 command_parser.add_argument("-d", "--dive", nargs="*")
 
 # ``-g`` (grid) opens a params block; ``-h`` is its rc1 spelling, still accepted.
@@ -86,20 +88,66 @@ command_parser.add_argument(
 # A show/hide flag followed by an expression (not by another flag): the expression
 # runs to the end of the comment.
 CONDITION = re.compile(r"(?:^|\s)(-i|--ignore|-s|--show)\s+(?!-[A-Za-z-])(\S.*)$")
+# ``--dive`` and what follows it to the end of the comment, when no other flag comes
+# after: function names, a condition, or names then a condition (see ``dive_tail``).
+DIVE = re.compile(r"(?:^|\s)(?:-d|--dive)\s+((?:(?!-[A-Za-z-])\S+\s*)+)$")
+
+
+def _is_name(word: str) -> bool:
+    return word.isidentifier() and not keyword.iskeyword(word)
+
+
+def _is_expression(text: str) -> bool:
+    try:
+        compile(text, "<hc condition>", "eval")
+    except SyntaxError:
+        return False
+    return True
+
+
+def dive_tail(words: list[str]) -> tuple[list[str], str | None]:
+    """
+    The function names and the condition in what follows ``--dive``. Words that are
+    all names are function names (``--dive f g``). Otherwise the condition is the
+    longest run of words to the end that is a Python expression, after names
+    (``--dive M_f > 0``, ``--dive capacity M_f > 0``). A lone name is a function
+    name, never a condition: ``--dive ok`` dives into ``ok()``.
+    """
+    if all(_is_name(word) for word in words):
+        return words, None
+    for start in range(len(words)):
+        if not all(_is_name(word) for word in words[:start]):
+            break
+        rest = " ".join(words[start:])
+        if _is_expression(rest):
+            return words[:start], rest
+    return words, None
+
+
+def split_conditional(args: list[str]) -> tuple[list[str], str | None, str | None]:
+    """
+    The flags of ``args``, the condition at the end of the comment (or None) and
+    the command it belongs to: "ignore" for ``-i``/``-s`` (``-i A_s < A_req``),
+    "dive" for ``--dive`` (``--dive M_f > 0``). The condition is the rest of the
+    comment, so it is kept as written rather than parsed as flags (``-s M_f > -5``
+    would otherwise read ``-5`` as one).
+    """
+    joined = " ".join(args)
+    match = CONDITION.search(joined)
+    if match is not None:
+        return joined[: match.start(2)].split(), match.group(2).strip(), "ignore"
+    match = DIVE.search(joined)
+    if match is not None:
+        names, condition = dive_tail(match.group(1).split())
+        if condition is not None:
+            return joined[: match.start(1)].split() + names, condition, "dive"
+    return args, None, None
 
 
 def split_condition(args: list[str]) -> tuple[list[str], str | None]:
-    """
-    The flags of ``args`` and the condition of a conditional show/hide flag
-    (``-i A_s < A_req``), or None. The condition is the rest of the comment, so
-    it is kept as written rather than parsed as flags (``-s M_f > -5`` would
-    otherwise read ``-5`` as one).
-    """
-    match = CONDITION.search(" ".join(args))
-    if match is None:
-        return args, None
-    flags = " ".join(args)[: match.start(2)].split()
-    return flags, match.group(2).strip()
+    """The flags of ``args`` and the condition of a conditional command, or None."""
+    flags, condition, _ = split_conditional(args)
+    return flags, condition
 
 
 def parse_commands(comment: str, args: list[str]) -> dict:
@@ -107,10 +155,11 @@ def parse_commands(comment: str, args: list[str]) -> dict:
     Parse the flags of the ``# hc:`` comment ``comment`` (already split into
     ``args``). Raises CommentCommandError naming the comment if they are invalid.
 
-    A conditional show/hide flag adds its expression as ``condition``; the parser
-    evaluates it and replaces it with the outcome (see ``resolve_condition``).
+    A conditional show/hide flag adds its expression as ``condition``, a
+    conditional ``--dive`` as ``dive_condition``; the parser evaluates it and
+    replaces it with the outcome (see ``resolve_condition``).
     """
-    flags, condition = split_condition(args)
+    flags, condition, owner = split_conditional(args)
     try:
         commands = vars(command_parser.parse_args(flags))
     except CommentCommandError as error:
@@ -118,18 +167,21 @@ def parse_commands(comment: str, args: list[str]) -> dict:
             f"Invalid handcalcs comment command '# {comment}': {error}"
         ) from None
     if condition is not None:
-        commands["condition"] = condition
+        commands["condition" if owner == "ignore" else "dive_condition"] = condition
     return commands
 
 
 def resolve_condition(commands: dict, evaluate) -> dict:
     """
-    ``commands`` with its ``condition`` replaced by the outcome: ``-i <expr>``
-    hides when the expression is true and shows when it is false, ``-s <expr>``
-    the reverse. ``evaluate`` returns the value of the expression.
+    ``commands`` with its condition replaced by the outcome: ``-i <expr>`` hides
+    when the expression is true and shows when it is false, ``-s <expr>`` the
+    reverse; ``--dive <expr>`` dives when it is true and is off (``dive =
+    False``) when it is false. ``evaluate`` returns the value of the expression.
     """
     condition = commands.pop("condition", None)
-    if condition is None:
-        return commands
-    commands["ignore"] = commands["ignore"] == bool(evaluate(condition))
+    if condition is not None:
+        commands["ignore"] = commands["ignore"] == bool(evaluate(condition))
+    condition = commands.pop("dive_condition", None)
+    if condition is not None and not evaluate(condition):
+        commands["dive"] = False
     return commands

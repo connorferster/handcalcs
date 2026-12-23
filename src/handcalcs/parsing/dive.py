@@ -121,10 +121,27 @@ def dive_requests(source: str, tree: Optional[ast.Module] = None) -> dict:
     the names given to ``--dive``. An inline command applies to its own
     statement; a standalone one to the statements after it, in the source's
     order, until ``# hc: dive = False``. An inline setting wins over a
-    standalone one for its line.
+    standalone one for its line. A conditional dive (``--dive M_f > 0``) is
+    requested here whatever its condition: see ``dive_conditions``.
     """
+    return dive_scan(source, tree)[0]
+
+
+def dive_conditions(source: str, tree: Optional[ast.Module] = None) -> dict:
+    """
+    The condition of each statement whose dive has one (``--dive M_f > 0``), by
+    its first line: ``(condition, at)``. ``at`` is None for an inline command,
+    decided with the values just after its statement ran; for a standalone one,
+    the first line of the statement after the comment, decided with the values
+    just before that statement ran (as ``-s M_f > 0`` is).
+    """
+    return dive_scan(source, tree)[1]
+
+
+def dive_scan(source: str, tree: Optional[ast.Module] = None) -> tuple[dict, dict]:
+    """``dive_requests`` and ``dive_conditions`` of ``source``, in one pass."""
     if "hc:" not in source:
-        return {}
+        return {}, {}
     if tree is None:
         tree = ast.parse(source)
     tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
@@ -138,33 +155,45 @@ def dive_requests(source: str, tree: Optional[ast.Module] = None) -> dict:
         tokenize.ENDMARKER,
     }
     code_rows = {tok.start[0] for tok in tokens if tok.type not in trivia}
-    standalone: dict[int, DiveSetting] = {}
-    inline: dict[int, DiveSetting] = {}
+    # A command's setting and its condition (None if it has none).
+    standalone: dict[int, tuple[DiveSetting, Optional[str]]] = {}
+    inline: dict[int, tuple[DiveSetting, Optional[str]]] = {}
     for tok in tokens:
         if tok.type != tokenize.COMMENT or "hc:" not in tok.string:
             continue
-        setting = dive_setting(comment_commands(tok.string))
+        commands = comment_commands(tok.string)
+        setting = dive_setting(commands)
         if setting is None:
             continue
         row = tok.start[0]
-        (inline if row in code_rows else standalone)[row] = setting
+        condition = commands.get("dive_condition") if setting else None
+        (inline if row in code_rows else standalone)[row] = (setting, condition)
     if not standalone and not inline:
-        return {}
-    events = sorted(standalone.items())
-    requests = {}
-    current: DiveSetting = False
+        return {}, {}
+    # Where a standalone command's condition is decided: the first statement after it.
+    starts = sorted(
+        node.lineno for node in ast.walk(tree) if isinstance(node, ast.stmt)
+    )
+    events = [
+        (row, setting, condition, next((s for s in starts if s > row), None))
+        for row, (setting, condition) in sorted(standalone.items())
+    ]
+    requests, conditions = {}, {}
+    current: tuple = (False, None, None)
     next_event = 0
     for stmt in sorted(dive_statements(tree.body), key=lambda s: s.lineno):
         while next_event < len(events) and events[next_event][0] < stmt.lineno:
-            current = events[next_event][1]
+            current = events[next_event][1:]
             next_event += 1
-        setting = current
+        setting, condition, at = current
         for row in range(stmt.lineno, stmt.end_lineno + 1):
             if row in inline:
-                setting = inline[row]
+                (setting, condition), at = inline[row], None
         if setting:
             requests[stmt.lineno] = setting
-    return requests
+            if condition is not None:
+                conditions[stmt.lineno] = (condition, at)
+    return requests, conditions
 
 
 def dive_targets(requests: dict, tree: ast.Module) -> dict:
