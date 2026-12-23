@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 (2026-12-23)
 
 - `# hc: --dive` takes a condition, as `-i` and `-s` do: `# hc: --dive M_f > 0` opens
   the functions the line calls only when the condition is true. At the end of a line
