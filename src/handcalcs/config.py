@@ -24,6 +24,9 @@ Eight base options are recognised:
   alone (``F_y``, not ``F_y → F_y``); ``dive_header = False`` leaves out the
   "Calculating f(...):" line; ``dive_dedent`` then sets the function's lines
   flush with the lines around them.
+- ``if_header``: ``False`` leaves out the "Since (...) is True:" and
+  "Otherwise:" lines of an ``if``/``elif``/``else``, so only the lines of the
+  branch that ran are shown, flush with the lines around them (#420).
 
 In addition, arbitrary extra fields may be set. These are ignored by the base
 renderer but are threaded onto the render context when rendering, so a custom
@@ -57,6 +60,7 @@ DEFAULTS: dict[str, Any] = {
     "dive_fold": False,
     "dive_header": True,
     "dive_dedent": False,
+    "if_header": True,
 }
 
 # The base options whose value type is validated by set_option.
@@ -71,6 +75,7 @@ _BASE_OPTION_TYPES: dict[str, type] = {
     "dive_fold": bool,
     "dive_header": bool,
     "dive_dedent": bool,
+    "if_header": bool,
 }
 
 # The options that choose a renderer (rather than configure rendering); they are

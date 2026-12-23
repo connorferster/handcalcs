@@ -126,6 +126,35 @@ To do this for every calculation, without the first line, turn on the
 `handcalcs.set_option("hidden_by_default", True)`. For one decorated function, pass it
 in the render context: `@handcalc(render_context={"hidden_by_default": True})`.
 
+## Show only the branch that ran
+
+*Asked in {issue}`420`.*
+
+An `if`/`elif`/`else` shows the branch that ran under a line saying why: "Since (c is
+None) → (None is None) is True:". To show only the branch's lines, as if the `if` were
+not there, turn off `if_header`:
+
+```{hc-example}
+# hc: if_header = False
+a = 2
+b = 3
+c = None
+if c is None:
+    ret = a + b
+else:
+    ret = a + b * c
+```
+
+As with every setting, it holds for the lines after it, until `# hc: if_header =
+True`. In the body of a function opened with `# hc: --dive`, it applies to that function
+only, so a library function can hide its own tests and stay as it is written. When no
+branch ran, nothing is shown. For every calculation, use
+`handcalcs.set_option("if_header", False)`; for one render, `render_context={"if_header":
+False}`; on the command line, `--if-header False`.
+
+The Excel renderer writes an `IF` formula for every branch, so this setting does not
+change it.
+
 ## Hide import lines
 
 Imports are shown as a line of code. To leave one out, end it with `# hc: -i`:
