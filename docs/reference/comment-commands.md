@@ -111,6 +111,7 @@ Python; if that fails, it is parsed as flags.
 | `multiline`, `param_line`, `units`, `sympy`, `ignore` | `True` / `False` |
 | `dive` | `True` / `False`, or a string of function names (`"f g"`) |
 | `dive_fold`, `dive_header`, `dive_dedent` | `True` / `False` (see Dives above) |
+| `if_header` | `True` / `False`: `False` renders an `if_block` or `else_block` with an empty header (its body flush) and a tree with no branch taken as nothing (`render_branch` in {src}`handcalcs.renderers.base`) |
 | `param_cols` | integer |
 | `assign` | the symbol between steps (default `"="`) |
 | `subscripts` | `"comma"` or `"nested"` |

@@ -22,6 +22,7 @@ handcalcs.save_config()                      # and every session after
 | `dive_fold` | `False` | Every renderer: in a `# hc: --dive` header, show an argument passed under its own name as the name alone. See [A quieter dive](functions.md#a-quieter-dive). |
 | `dive_header` | `True` | Every renderer: `False` leaves out a dive's "Calculating ..." line. |
 | `dive_dedent` | `False` | Every renderer: with `dive_header` off, set a dive's lines flush with the lines around them. |
+| `if_header` | `True` | Every renderer but Excel: `False` leaves out the "Since ... is True:" and "Otherwise:" lines of an `if`/`elif`/`else`, showing only the branch that ran. See [Show only the branch that ran](../cookbook/showing-and-hiding.md#show-only-the-branch-that-ran). |
 
 Renderer names are `base`, `ascii`, `latex`, `markdown`, `html` and `excel`, plus the
 name of any custom renderer that has been imported.

@@ -7,6 +7,13 @@
   it is checked after the line ran; on its own line, with the values at that point, for
   the lines after it. Function names come first: `# hc: --dive capacity M_f > 0`. See
   [Dive on a condition](../getting-started/functions.md#dive-on-a-condition).
+- A new setting, `if_header`, shows only the branch of an `if`/`elif`/`else` that ran
+  (#420). With `# hc: if_header = False` the "Since (...) is True:" and "Otherwise:"
+  lines are left out and the branch's lines are flush with the lines around them. It is
+  on by default, so nothing changes unless you set it; set it like `dive_header`
+  (in the code, `render_context=`, `set_option` or `--if-header False`). Excel is
+  unchanged. See
+  [Show only the branch that ran](../cookbook/showing-and-hiding.md#show-only-the-branch-that-ran).
 
 ## 2.3.1 (2026-12-18)
 

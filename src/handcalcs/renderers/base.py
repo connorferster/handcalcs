@@ -2140,6 +2140,9 @@ def render_elifblock(
     if node.branch_unknown():
         return "Which branch of the if-elif block ran is unknown: its test has no value"
     if true_clause is None:
+        if not shows_if_header(base_context):
+            # No branch ran: without its headers the tree shows nothing.
+            return renderer._handlers["ignored_line"](renderer, node, base_context)
         return "No conditions were satisfied within the if-elif block"
     else:
         block_text = renderer.render(true_clause, base_context)
@@ -2211,13 +2214,34 @@ def render_block_body(
 
 @BaseRenderer.register("comments_block")
 @BaseRenderer.register("calcs_block")
-@BaseRenderer.register("if_block")
 @BaseRenderer.register("for_block")
-@BaseRenderer.register("else_block")
 def render_generic_block(
     renderer: BaseRenderer, node: CommentsBlock, base_context: BaseRenderContext
 ) -> str:
     return render_block_body(renderer, node, base_context)
+
+
+def shows_if_header(base_context: BaseRenderContext) -> bool:
+    """False with ``if_header = False``: an if/elif/else shows no header lines."""
+    return bool(getattr(base_context.current, "if_header", True))
+
+
+@BaseRenderer.register("if_block")
+@BaseRenderer.register("else_block")
+def render_branch(
+    renderer: BaseRenderer, node: IfBlock, base_context: BaseRenderContext
+) -> list:
+    """
+    The branch of an if/elif/else that ran, under its header ("Since ... is
+    True:", "Otherwise:"). With ``if_header = False`` the header is left out and
+    the branch's lines are flush with the lines around it, as if the ``if`` were
+    not there.
+    """
+    show_header = shows_if_header(base_context)
+    block = render_block_body(renderer, node, base_context)
+    if not show_header:
+        block[0] = ""
+    return block
 
 
 @BaseRenderer.register("dive_block")

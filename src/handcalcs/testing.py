@@ -75,6 +75,27 @@ FEATURE_CASES: tuple[FeatureCase, ...] = (
         "apple berry",
     ),
     _case(
+        "if-header-off",
+        "# hc: if_header = False\napple = 3\nif apple > 2:\n    berry = 1\n"
+        "elif apple > 1:\n    kiwi = 4\nelse:\n    cherry = 2\nmelon = 4\n",
+        "apple berry melon",
+        "Since",
+    ),
+    _case(
+        "if-header-off-else",
+        "# hc: if_header = False\napple = 0\nif apple > 2:\n    berry = 1\n"
+        "else:\n    cherry = 2\nif apple > 5:\n    kiwi = 4\nmelon = 4\n",
+        "apple cherry melon",
+        "Since Otherwise satisfied",
+    ),
+    _case(
+        "if-header-off-option",
+        "apple = 0\nif apple > 2:\n    berry = 1\nelse:\n    cherry = 2\n",
+        "apple cherry",
+        "Since Otherwise",
+        if_header=False,
+    ),
+    _case(
         "for-block",
         "melon = 0\nfor plum in [1, 2]:\n    melon = melon + plum\n",
         "melon",

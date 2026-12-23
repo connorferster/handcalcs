@@ -12,6 +12,7 @@
 | `dive_fold` | `bool` | `False` | every renderer: `F_y`, not `F_y → F_y`, in a dive's header |
 | `dive_header` | `bool` | `True` | every renderer: `False` leaves out a dive's header |
 | `dive_dedent` | `bool` | `False` | every renderer: with no header, a dive's lines flush with the lines around it |
+| `if_header` | `bool` | `True` | every renderer but Excel: `False` leaves out an `if`/`elif`/`else`'s header lines; the branch that ran is flush with the lines around it |
 | any other name | any | (none) | copied onto the render context of every render |
 
 The three base options (`format_code`, `default_renderer`, `jupyter_renderer`) must be
