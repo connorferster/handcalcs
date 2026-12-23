@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `# hc: --dive` takes a condition, as `-i` and `-s` do: `# hc: --dive M_f > 0` opens
+  the functions the line calls only when the condition is true. At the end of a line
+  it is checked after the line ran; on its own line, with the values at that point, for
+  the lines after it. Function names come first: `# hc: --dive capacity M_f > 0`. See
+  [Dive on a condition](../getting-started/functions.md#dive-on-a-condition).
+
 ## 2.3.1 (2026-12-18)
 
 - A power whose base is shown in scientific notation is bracketed (#417). With a format

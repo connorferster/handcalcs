@@ -21,7 +21,7 @@ line; at the end of a line it applies to that line. See
 | | `--pagebreak`, `--page-break` | (one-shot) | flag | Page break (see below) |
 | `-i` | `--ignore` | `ignore` | flag, or flag + condition | Leave lines out of the output |
 | `-s` | `--show` | `ignore` (`False`) | flag, or flag + condition | Show lines again after `-i` |
-| `-d [NAME ...]` | `--dive` | `dive` | flag, or flag + function names | Show the bodies of the functions the line calls (see below) |
+| `-d [NAME ...]` | `--dive` | `dive` | flag, or flag + function names, + condition | Show the bodies of the functions the line calls (see below) |
 | `-w` | `--if-winner-only`, `--winner` | `if_winner_only` | flag | Accepted; no effect in 2.0 |
 
 Source: {src}`handcalcs.parsing.commands`.
@@ -30,7 +30,11 @@ A flag the comment does not give leaves its setting as it is. `-i` or `-s` follo
 an expression (`# hc: -s M_f > 0`) takes the rest of the comment as the condition; the
 parser evaluates it with the values at the comment (for an inline command, after its
 line ran) and stores only the outcome: a true condition applies the flag, a false one
-the opposite. Hiding is applied by `BaseRenderer.render_node` for every renderer
+the opposite. `--dive` takes a condition in the same way, after any function names
+(`# hc: --dive capacity M_f > 0`): the words after it are function names when they are
+all names, otherwise the condition is the longest run of them to the end that is a
+Python expression. A false condition leaves the line without its dives (`dive =
+False`). Hiding is applied by `BaseRenderer.render_node` for every renderer
 (`HIDEABLE`, `is_hidden`, `render_hidden`).
 
 ### Page breaks
@@ -58,7 +62,9 @@ Python function: `call` (the `FunctionCall`), `bindings` (a `Binding` per parame
 `argument → parameter`, or `parameter=default`), `lines` (the parsed body, run with
 that call's values) and `returns` (the name a final `return <name>` gives back). With
 names (`--dive f g`) only those functions are opened. On its own line the command
-applies to the following lines until `# hc: dive = False`. Which lines dive is read from
+applies to the following lines until `# hc: dive = False`. A condition
+(`--dive M_f > 0`) is decided by the parser: the calls are recorded whatever it is, and
+a false one leaves out the line's `DiveBlock`s (`dive.dive_conditions`). Which lines dive is read from
 the source ({src}`handcalcs.parsing.dive`); the calls are recorded while it runs, in
 the same pass as each line's values ({src}`handcalcs.parsing.line_values`, `CallRecord`).
 

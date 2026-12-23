@@ -355,3 +355,19 @@ def test_recording_twice(backend):
     run("a = area(1, 2)\n", ns)
     values = run("b = area(3, 4)  # hc: --dive\n", ns)
     assert len(values.calls(1)) == 1
+
+
+def test_conditional_dives_are_requested_and_their_conditions_kept():
+    from handcalcs.parsing.dive import dive_conditions
+
+    src = source(
+        """
+        a = f(1)  # hc: --dive a > 1
+        # hc: --dive x == 2
+        b = f(2)
+        c = f(3)  # hc: --dive
+        d = f(4)
+        """
+    )
+    assert dive_requests(src) == {1: True, 3: True, 4: True, 5: True}
+    assert dive_conditions(src) == {1: ("a > 1", None), 3: ("x == 2", 3), 5: ("x == 2", 3)}

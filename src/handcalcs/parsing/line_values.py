@@ -104,8 +104,9 @@ class LineValues:
         self.comment_names = comment_names(source) & self.names
         self.statements: dict[int, StatementValues] = {}
         # ``# hc: --dive``: the setting of each statement that dives (True or the
-        # names given), and the names of the functions each one dives into.
-        self.dive_requests = dive.dive_requests(source, tree)
+        # names given), the condition of each one that has one (see
+        # ``dive.dive_conditions``), and the names of the functions each one dives into.
+        self.dive_requests, self.dive_conditions = dive.dive_scan(source, tree)
         self.dives: dict[int, frozenset] = dive.dive_targets(self.dive_requests, tree)
         # The first line of a diving statement -> the calls it made that were
         # dived into, in the order they started (for a statement in a loop, in

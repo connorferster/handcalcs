@@ -195,7 +195,8 @@ def docstring_as_comment(body: deque) -> deque:
 
 def evaluate_condition(condition: str, namespace) -> object:
     """
-    The value of the condition of a ``# hc: -i``/``-s`` command in 'namespace'.
+    The value of the condition of a ``# hc: -i``/``-s``/``--dive`` command in
+    'namespace'.
     The source already ran, so this only reads its values.
     """
     try:
@@ -274,11 +275,15 @@ class AST_Parser:
     def _resolve_condition(self, comment, namespace):
         """
         Replace the condition of a conditional show/hide command (``# hc: -s
-        M_f > 0``) with its outcome, evaluated in 'namespace'; renderers only see
-        whether the command hides or shows.
+        M_f > 0``) or dive (``# hc: --dive M_f > 0``) with its outcome, evaluated
+        in 'namespace'; renderers only see whether the command hides or shows, or
+        dives.
         """
         commands = getattr(comment, "commands", None)
-        if commands and commands.get("condition") is not None:
+        if commands and (
+            commands.get("condition") is not None
+            or commands.get("dive_condition") is not None
+        ):
             resolve_condition(
                 commands, lambda condition: evaluate_condition(condition, namespace)
             )
@@ -574,6 +579,8 @@ class AST_Parser:
                     stacklevel=2,
                 )
             return []
+        if not self._dive_holds(stmt):
+            return []
         records = self.line_values.calls(stmt.lineno)
         request = self.line_values.dive_requests.get(stmt.lineno)
         if isinstance(request, frozenset):
@@ -612,6 +619,26 @@ class AST_Parser:
             line_call.dive = block
             blocks.append(block)
         return blocks
+
+    def _dive_holds(self, stmt: ast.stmt) -> bool:
+        """
+        False if the dive of ``stmt`` has a condition (``# hc: --dive M_f > 0``)
+        that is false: an inline one with the values just after the statement
+        ran, a standalone one with the values just before the statement after it.
+        The calls were recorded whatever the condition.
+        """
+        found = self.line_values.dive_conditions.get(stmt.lineno)
+        if found is None:
+            return True
+        condition, at = found
+        if at is None:
+            namespace = self.globals
+        else:
+            before = self.line_values.values_before(at)
+            namespace = (
+                self._comment_values(before) if before is not None else self.globals
+            )
+        return bool(evaluate_condition(condition, namespace))
 
     def _fresh(self, node: ast.AST):
         """``node`` parsed again, into new nodes, leaving the parser's state as it was."""
